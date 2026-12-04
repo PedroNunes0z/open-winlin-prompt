@@ -1,0 +1,113 @@
+export interface Prompt {
+  id: string;
+  name: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Attachment {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  /** Imagem, PDF, áudio e vídeo ficam em base64; texto fica legível. */
+  binary: boolean;
+  data: string;
+  /** Caminho original no disco, quando o arquivo veio de lá. */
+  path?: string;
+  createdAt: string;
+}
+
+export interface ApiItem {
+  id: string;
+  provider: string;
+  siteUrl: string;
+  baseUrl: string;
+  apiKey: string;
+  modelIds: string;
+  createdAt: string;
+}
+
+export interface IdeItem {
+  id: string;
+  name: string;
+  siteUrl: string;
+  description: string;
+  createdAt: string;
+}
+
+export interface SiteItem {
+  id: string;
+  name: string;
+  siteUrl: string;
+  description: string;
+  createdAt: string;
+}
+
+export interface BoardColumn {
+  id: string;
+  name: string;
+}
+
+export type StickyColor = 'yellow' | 'pink' | 'mint' | 'sky' | 'lilac' | 'peach';
+
+export interface Task {
+  id: string;
+  title: string;
+  detail: string;
+  color: StickyColor;
+  columnId: string;
+  createdAt: string;
+}
+
+export type PaperColor = 'cream' | 'rose' | 'mint' | 'sky' | 'lilac' | 'sand';
+
+export interface Note {
+  id: string;
+  text: string;
+  paper: PaperColor;
+  remindAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  createdAt: string;
+  /** Pasta do disco que o projeto acompanha. */
+  folder: string;
+  /** Arquivos da pasta, em caminhos relativos com barras normais. */
+  files: string[];
+  prompts: Prompt[];
+  attachments: Attachment[];
+  apis: ApiItem[];
+  ides: IdeItem[];
+  websites: SiteItem[];
+  board: { columns: BoardColumn[] };
+  tasks: Task[];
+  notes: Note[];
+  activeNoteId: string | null;
+}
+
+export interface AiSettings {
+  enabled: boolean;
+  when: 'pause' | 'typing' | 'manual';
+  size: 'auto' | 'short' | 'medium' | 'long';
+  model: string;
+}
+
+export interface Workspace {
+  version: 2;
+  theme: 'light' | 'dark';
+  accent: 'verde' | 'azul' | 'roxo' | 'turquesa' | 'ambar' | 'rosa';
+  ai: AiSettings;
+  activeProjectId: string;
+  activePromptId: string;
+  openTabs: string[];
+  projects: Project[];
+  backup: { lastAt: string; fileName: string };
+}
+
+export type WorkspaceView = 'editor' | 'board' | 'notes' | 'attachment';

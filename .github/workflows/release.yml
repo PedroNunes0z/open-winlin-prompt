@@ -12,11 +12,35 @@ permissions:
   contents: write
 
 jobs:
-  build-zip:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ''
+          - platform: ubuntu-22.04
+            args: ''
+
+    runs-on: ${{ matrix.platform }}
+
     steps:
       - name: Baixar código
         uses: actions/checkout@v4
+
+      - name: Dependências do Linux (WebKitGTK)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Configurar Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache do Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
 
       - name: Configurar Node.js
         uses: actions/setup-node@v4
@@ -24,45 +48,30 @@ jobs:
           node-version: 20
           cache: npm
 
-      - name: Instalar dependências e compilar
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Verificar tipos e compilar a interface
         run: |
-          npm ci
+          npm run check
           npm run build
 
-      - name: Empacotar arquivos finais
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path package -Force | Out-Null
-          Copy-Item -Path dist -Destination package/dist -Recurse
-          Copy-Item -Path "Abrir Open Winlin Prompt.cmd" -Destination package/
-          Copy-Item -Path "Configurar Ollama.cmd" -Destination package/
-          Copy-Item -Path "README.md" -Destination package/
-          Copy-Item -Path "LICENSE" -Destination package/
-          Copy-Item -Path "src/assets/logo.ico" -Destination package/logo.ico
-          if (Test-Path scripts) { Copy-Item -Path scripts -Destination package/scripts -Recurse }
-          if (Test-Path "Instalar.ps1") { Copy-Item -Path "Instalar.ps1" -Destination package/ }
-          Compress-Archive -Path package/* -DestinationPath open-winlin-prompt.zip -Force
-          Write-Host ("Pacote: " + (Get-Item open-winlin-prompt.zip).Length + " bytes")
-
-      - name: Compilar o instalador .exe (pacote embutido)
-        shell: pwsh
-        run: |
-          ./installer/build-exe.ps1 -Pacote open-winlin-prompt.zip -Saida open-winlin-prompt-setup.exe -Icone src/assets/logo.ico
-          Get-Item open-winlin-prompt-setup.exe | Format-List Name, Length
+      - name: Compilar o aplicativo (Tauri v2)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Open Winlin Prompt ${{ github.ref_name }}'
+          releaseBody: 'Instaladores e pacotes gerados automaticamente pelo workflow.'
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}
 
       - name: Guardar artefatos
         uses: actions/upload-artifact@v4
         with:
-          name: open-winlin-prompt
+          name: open-winlin-prompt-${{ matrix.platform }}
+          if-no-files-found: warn
           path: |
-            open-winlin-prompt.zip
-            open-winlin-prompt-setup.exe
-
-      - name: Anexar .zip e .exe na Release
-        if: github.event_name != 'workflow_dispatch'
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            open-winlin-prompt.zip
-            open-winlin-prompt-setup.exe
-          generate_release_notes: true
+            src-tauri/target/release/bundle/**

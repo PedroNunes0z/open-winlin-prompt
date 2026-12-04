@@ -1,0 +1,731 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@theme inline {
+  --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Newsreader Variable', 'Iowan Old Style', Georgia, serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Code', monospace;
+
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-marker: var(--marker);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+}
+
+/* Dia de trabalho: papel frio, tinta verde e um único marca-texto. */
+:root {
+  --background: #eef0e9;
+  --surface: #fbfbf6;
+  --surface-2: #f4f5ee;
+  --foreground: #191d19;
+  --muted: #e4e6db;
+  --muted-foreground: #666e60;
+  --border: #d6d9cb;
+  --border-strong: #c2c6b5;
+  --accent: #1f6449;
+  --accent-soft: #dfeae0;
+  --accent-foreground: #f6faf3;
+  --marker: #efe07a;
+  --danger: #a13a2e;
+  --danger-soft: #f6e2dd;
+  --shadow-panel: 0 24px 60px -28px rgb(24 28 22 / 0.45), 0 2px 6px -2px rgb(24 28 22 / 0.18);
+  --grain: rgb(25 29 25 / 0.035);
+}
+
+[data-theme='dark'] {
+  --background: #121514;
+  --surface: #191d1b;
+  --surface-2: #1f2421;
+  --foreground: #e6e9df;
+  --muted: #252b27;
+  --muted-foreground: #9aa393;
+  --border: #2b312d;
+  --border-strong: #3a423c;
+  --accent: #8ed0ab;
+  --accent-soft: #22392c;
+  --accent-foreground: #0e1a13;
+  --marker: #d9c95e;
+  --danger: #e39484;
+  --danger-soft: #3a2420;
+  --shadow-panel: 0 30px 70px -30px rgb(0 0 0 / 0.75), 0 2px 8px -2px rgb(0 0 0 / 0.5);
+  --grain: rgb(232 236 224 / 0.04);
+}
+
+/* Acentos: o marca-texto é constante, o acento muda de tinta. */
+[data-accent='azul'] {
+  --accent: #2a5a8f;
+  --accent-soft: #dde8f3;
+  --accent-foreground: #f6f9fc;
+}
+
+[data-accent='roxo'] {
+  --accent: #5b4b8a;
+  --accent-soft: #e6e0f2;
+  --accent-foreground: #f8f5fd;
+}
+
+[data-accent='turquesa'] {
+  --accent: #1c6a68;
+  --accent-soft: #dbeeec;
+  --accent-foreground: #f2fbfa;
+}
+
+[data-accent='ambar'] {
+  --accent: #8a5a12;
+  --accent-soft: #f2e6cf;
+  --accent-foreground: #fdf8ef;
+}
+
+[data-accent='rosa'] {
+  --accent: #8c3f63;
+  --accent-soft: #f2e0e8;
+  --accent-foreground: #fdf5f9;
+}
+
+[data-theme='dark'][data-accent='azul'] {
+  --accent: #8fb8e0;
+  --accent-soft: #1f2e3d;
+  --accent-foreground: #0c1620;
+}
+
+[data-theme='dark'][data-accent='roxo'] {
+  --accent: #bfaae8;
+  --accent-soft: #2c2542;
+  --accent-foreground: #161227;
+}
+
+[data-theme='dark'][data-accent='turquesa'] {
+  --accent: #86d3cf;
+  --accent-soft: #1e3534;
+  --accent-foreground: #0c1a1a;
+}
+
+[data-theme='dark'][data-accent='ambar'] {
+  --accent: #e0b271;
+  --accent-soft: #362a19;
+  --accent-foreground: #1c150b;
+}
+
+[data-theme='dark'][data-accent='rosa'] {
+  --accent: #e0a0bd;
+  --accent-soft: #3a2230;
+  --accent-foreground: #1c0f17;
+}
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow: hidden;
+  }
+
+  /* Desktop, não página web: nada de seleção acidental em controles. */
+  button,
+  [role='button'],
+  label,
+  .no-select,
+  .app-chrome {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  button {
+    font: inherit;
+    cursor: default;
+  }
+
+  input,
+  textarea,
+  [contenteditable='true'],
+  .selectable {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  img,
+  a {
+    -webkit-user-drag: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  ::selection {
+    background: var(--marker);
+    color: #1a1c16;
+  }
+
+  kbd {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1;
+    padding: 3px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted-foreground);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer components {
+  /* Barras de ferramentas e controles compactos */
+  .tool-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 5px;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    white-space: nowrap;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .tool-btn:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+
+  .tool-btn[data-active='true'] {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .field {
+    width: 100%;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--foreground);
+    font-size: 13px;
+    transition:
+      border-color 120ms ease,
+      box-shadow 120ms ease;
+  }
+
+  .field::placeholder {
+    color: var(--muted-foreground);
+  }
+
+  .field:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+
+  .field-area {
+    height: auto;
+    padding: 8px 10px;
+    resize: vertical;
+    line-height: 1.5;
+  }
+
+  .hairline {
+    border-color: var(--border);
+  }
+
+  .panel-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+
+  .app-grain {
+    background-image: radial-gradient(var(--grain) 0.6px, transparent 0.6px);
+    background-size: 4px 4px;
+  }
+}
+
+/* ---------- Pré-visualização Markdown ---------- */
+.doc {
+  --doc-gap: 0.8em;
+  font-size: 14.5px;
+  line-height: 1.68;
+  color: var(--foreground);
+  max-width: 72ch;
+  overflow-wrap: break-word;
+}
+
+.doc > *:first-child {
+  margin-top: 0;
+}
+
+.doc > *:last-child {
+  margin-bottom: 0;
+}
+
+.doc h1,
+.doc h2,
+.doc h3,
+.doc h4,
+.doc h5 {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.014em;
+  margin: 1.45em 0 0.5em;
+  color: var(--foreground);
+}
+
+.doc h1 {
+  font-size: 1.95em;
+  margin-top: 0.15em;
+}
+
+.doc h1::after {
+  content: '';
+  display: block;
+  width: 42px;
+  height: 3px;
+  margin-top: 0.4em;
+  background: var(--marker);
+  border-radius: 2px;
+}
+
+.doc h2 {
+  font-size: 1.45em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--border);
+}
+
+.doc h3 {
+  font-size: 1.18em;
+}
+
+.doc h4 {
+  font-size: 1.02em;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.doc h5 {
+  font-size: 0.95em;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--muted-foreground);
+}
+
+.doc p {
+  margin: 0 0 var(--doc-gap);
+}
+
+.doc p:empty {
+  display: none;
+}
+
+.doc mark {
+  background: linear-gradient(transparent 58%, var(--marker) 58%, var(--marker) 92%, transparent 92%);
+  color: inherit;
+  padding: 0 0.1em;
+}
+
+.doc a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+.doc strong {
+  font-weight: 600;
+}
+
+/* Referência a um arquivo/prompt do projeto: tinta própria, sem virar link. */
+.doc .mention-ref {
+  display: inline-block;
+  padding: 0 0.34em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--marker) 34%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--marker) 70%, transparent);
+  color: color-mix(in srgb, var(--foreground) 88%, var(--accent));
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  line-height: 1.5;
+  white-space: nowrap;
+  box-decoration-break: clone;
+}
+
+.doc blockquote {
+  margin: 1.1em 0;
+  padding: 0.6em 0.95em;
+  border-left: 3px solid var(--marker);
+  border-radius: 0 6px 6px 0;
+  background: color-mix(in srgb, var(--surface-2) 65%, transparent);
+  color: var(--muted-foreground);
+}
+
+.doc blockquote p {
+  margin: 0;
+}
+
+.doc blockquote p + p {
+  margin-top: 0.5em;
+}
+
+.doc ul,
+.doc ol {
+  margin: 0 0 var(--doc-gap);
+  padding-left: 1.3em;
+}
+
+.doc li {
+  margin: 0.2em 0;
+}
+
+.doc li > p {
+  margin-bottom: 0.3em;
+}
+
+.doc li::marker {
+  color: var(--accent);
+}
+
+.doc ol > li::marker {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  color: var(--muted-foreground);
+}
+
+/* O reset do Tailwind apaga os marcadores; o markdown volta a usá-los. */
+.doc ul {
+  list-style: disc outside;
+}
+
+.doc ol {
+  list-style: decimal outside;
+}
+
+/* Listas de tarefas: caixa própria, sem o controle nativo cinza. */
+.doc ul.contains-task-list,
+.doc ul:has(> li.task-list-item) {
+  list-style: none;
+  padding-left: 0.15em;
+}
+
+.doc li.task-list-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0.28em 0;
+}
+
+/* Itens de lista solta embrulham o texto num parágrafo. */
+.doc li.task-list-item > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.doc li.task-list-item .task-list-item__body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* O risco fica no texto inline, não na caixa inteira do item. */
+.doc li.task-list-item .task-list-item__text {
+  display: inline;
+}
+
+.doc li.task-list-item > ul,
+.doc li.task-list-item > ol {
+  flex: 0 0 calc(100% - 24px);
+  margin: 0.2em 0 0 24px;
+}
+
+.doc li.task-list-item input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0.26em 0 0;
+  padding: 0;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 4.5px;
+  background-color: var(--surface);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 11px 11px;
+  box-shadow: inset 0 1px 2px rgb(24 28 22 / 0.06);
+  cursor: default;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.doc li.task-list-item:hover > input[type='checkbox']:not(:checked),
+.doc li.task-list-item:hover > p > input[type='checkbox']:not(:checked) {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+  background-color: var(--accent-soft);
+}
+
+.doc li.task-list-item input[type='checkbox']:checked {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Cpath%20d='M3.6%208.4l2.9%202.9%205.9-6.4'%20fill='none'%20stroke='%23f7fbf4'%20stroke-width='2.1'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  box-shadow: 0 3px 8px -5px color-mix(in srgb, var(--accent) 75%, transparent);
+  animation: task-check-in 180ms ease-out;
+}
+
+[data-theme='dark'] .doc li.task-list-item input[type='checkbox']:checked {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Cpath%20d='M3.6%208.4l2.9%202.9%205.9-6.4'%20fill='none'%20stroke='%230e1a13'%20stroke-width='2.2'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  box-shadow: none;
+}
+
+.doc li.task-list-item:has(> input[type='checkbox']:checked) > .task-list-item__body > .task-list-item__text,
+.doc li.task-list-item:has(> p > input[type='checkbox']:checked) > p > .task-list-item__body > .task-list-item__text {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
+}
+
+@keyframes task-check-in {
+  from {
+    transform: scale(0.78);
+  }
+  60% {
+    transform: scale(1.07);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc li.task-list-item > input[type='checkbox'] {
+    transition: none;
+    animation: none;
+  }
+}
+
+.doc hr {
+  border: 0;
+  height: 1px;
+  margin: 1.9em 0;
+  background: linear-gradient(to right, var(--border-strong), transparent);
+}
+
+.doc table {
+  width: 100%;
+  margin: 1.1em 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.93em;
+}
+
+.doc th,
+.doc td {
+  padding: 7px 11px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.doc th + th,
+.doc td + td {
+  border-left: 1px solid var(--border);
+}
+
+.doc tr:last-child td {
+  border-bottom: 0;
+}
+
+.doc thead th {
+  background: var(--surface-2);
+  font-weight: 600;
+  font-size: 0.96em;
+  color: var(--muted-foreground);
+}
+
+.doc tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--surface-2) 40%, transparent);
+}
+
+.doc :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  padding: 0.14em 0.38em;
+  border-radius: 4px;
+  background: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.doc .code-block {
+  margin: 1.2em 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--code-bg, #161a17);
+}
+
+.doc .code-block__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 8px 5px 12px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.07);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: rgb(255 255 255 / 0.55);
+}
+
+.doc .code-block__copy {
+  color: rgb(255 255 255 / 0.65);
+  border: 1px solid rgb(255 255 255 / 0.15);
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+}
+
+.doc .code-block__copy:hover {
+  color: #fff;
+  background: rgb(255 255 255 / 0.1);
+}
+
+.doc pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.doc pre code {
+  font-family: var(--font-mono);
+  background: none;
+  padding: 0;
+  color: #e6e9df;
+}
+
+.doc img {
+  max-width: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+.doc .katex-display {
+  margin: 1.2em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 0;
+}
+
+[data-theme='dark'] .doc .code-block {
+  --code-bg: #101312;
+}
+
+/* Realce de sintaxe (um esquema só, legível nos dois temas) */
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal {
+  color: #92c9a8;
+}
+
+.hljs-string,
+.hljs-attr,
+.hljs-template-tag {
+  color: #e6cf87;
+}
+
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet {
+  color: #d3a1c4;
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: #7d887c;
+  font-style: italic;
+}
+
+.hljs-title,
+.hljs-name,
+.hljs-section,
+.hljs-function .hljs-title {
+  color: #8fb9d8;
+}
+
+.hljs-built_in,
+.hljs-type,
+.hljs-class .hljs-title {
+  color: #d8b48a;
+}
+
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag {
+  color: #c9cdc3;
+}
+
+.hljs-meta {
+  color: #9aa393;
+}

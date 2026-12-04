@@ -2,7 +2,13 @@
 node_modules/
 dist/
 
+# Tauri
+src-tauri/target/
+src-tauri/gen/
+src-tauri/icons/*.icns
+
 # Ambiente e logs
+.workbuddy-ai/
 .env
 .env.*
 *.log
@@ -16,8 +22,8 @@ Thumbs.db
 
 # Artefatos de build locais
 *.exe
-open-winlin-prompt.zip
-
-# Artefatos de teste (gerados localmente)
-test-*.mjs
+*.msi
+*.AppImage
+*.deb
+*.dmg
 /*.png
