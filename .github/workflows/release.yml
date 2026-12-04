@@ -4,15 +4,20 @@ on:
   push:
     tags:
       - 'v*'
-  release:
-    types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag existente a publicar (ex.: v2.0.0)'
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   build:
+    env:
+      RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
     strategy:
       fail-fast: false
       matrix:
@@ -27,6 +32,8 @@ jobs:
     steps:
       - name: Baixar código
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
 
       - name: Dependências do Linux (WebKitGTK)
         if: matrix.platform == 'ubuntu-22.04'
@@ -61,9 +68,17 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'Open Winlin Prompt ${{ github.ref_name }}'
-          releaseBody: 'Instaladores e pacotes gerados automaticamente pelo workflow.'
+          tagName: ${{ env.RELEASE_TAG }}
+          releaseName: 'Open Winlin Prompt ${{ env.RELEASE_TAG }}'
+          releaseBody: |
+            ### Instaladores
+
+            - **Windows 10/11:** baixe o `.exe` (NSIS) ou o `.msi`. O instalador não é assinado; o SmartScreen pode pedir confirmação.
+            - **Linux:** baixe o `.deb` (Debian/Ubuntu) ou o `.AppImage`. O `.deb` depende do WebKitGTK.
+
+            O app é local, gratuito e open source. A IA é opcional e roda no Ollama em `127.0.0.1:11434`.
+
+            Site e documentação: https://pedronunes0z.github.io/open-winlin-prompt/
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}

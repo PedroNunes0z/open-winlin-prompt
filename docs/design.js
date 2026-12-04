@@ -1,52 +1,41 @@
 (function () {
   'use strict';
 
-  var root = document.documentElement;
-  var key = 'open-winlin-prompt.site-theme';
-  var button = document.querySelector('[data-theme-toggle]');
-  var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  var links = Array.prototype.slice.call(document.querySelectorAll('.rail__nav a'));
+  var sections = links.map(function (link) {
+    return { link: link, el: document.querySelector(link.hash) };
+  }).filter(function (item) { return item.el; });
+  var frame = 0;
 
-  function stored() {
-    try {
-      var value = localStorage.getItem(key);
-      return value === 'dark' || value === 'light' ? value : null;
-    } catch (error) {
-      return null;
+  function update() {
+    frame = 0;
+    if (!sections.length) return;
+
+    var marker = Math.min(window.innerHeight * 0.32, 220);
+    var current = sections[0].el;
+
+    for (var i = 0; i < sections.length; i += 1) {
+      if (sections[i].el.getBoundingClientRect().top <= marker) current = sections[i].el;
     }
-  }
 
-  function current() {
-    return root.dataset.theme === 'dark' ? 'dark' : 'light';
-  }
-
-  function sync() {
-    if (!button) return;
-    var dark = current() === 'dark';
-    button.setAttribute('aria-label', dark ? 'Ativar tema claro' : 'Ativar tema escuro');
-    button.title = dark ? 'Usar tema claro' : 'Usar tema escuro';
-  }
-
-  function apply(theme, persist) {
-    root.dataset.theme = theme;
-    if (persist) {
-      try { localStorage.setItem(key, theme); } catch (error) { /* modo privado */ }
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
+      current = sections[sections.length - 1].el;
     }
-    sync();
-  }
 
-  sync();
-
-  if (button) {
-    button.addEventListener('click', function () {
-      apply(current() === 'dark' ? 'light' : 'dark', true);
+    sections.forEach(function (item) {
+      if (item.el === current) item.link.setAttribute('aria-current', 'location');
+      else item.link.removeAttribute('aria-current');
     });
   }
 
-  if (media) {
-    var follow = function (event) {
-      if (!stored()) apply(event.matches ? 'dark' : 'light', false);
-    };
-    if (media.addEventListener) media.addEventListener('change', follow);
+  function request() {
+    if (!frame) frame = window.requestAnimationFrame(update);
+  }
+
+  if (sections.length) {
+    window.addEventListener('scroll', request, { passive: true });
+    window.addEventListener('resize', request);
+    update();
   }
 
   var year = document.querySelector('[data-year]');
