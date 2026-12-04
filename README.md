@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src/assets/img/logo.svg" alt="Open Winlin Prompt" width="112" height="112">
+  <img src="docs/assets/mark.svg" alt="Open Winlin Prompt" width="96" height="96">
 </p>
 
 <h1 align="center">Open Winlin Prompt</h1>
@@ -128,7 +128,6 @@ O botão **Abrir pasta de dados** (barra lateral) abre essa pasta no gerenciador
 open-winlin-prompt/
 ├── index.html                      # entrada do Vite
 ├── src/
-│   ├── assets/img/logo.svg         # marca do projeto (exibida no README)
 │   ├── main.ts                     # monta o Svelte
 │   ├── app.css                     # tokens, base e estilos da prévia
 │   ├── App.svelte                  # layout, atalhos e avisos
@@ -150,7 +149,7 @@ open-winlin-prompt/
 │       ├── main.rs
 │       └── lib.rs                  # comandos: workspace, arquivos e Ollama
 ├── scripts/make-icons.mjs
-└── docs/                           # site de apresentação (GitHub Pages)
+└── docs/                           # site de apresentação (GitHub Pages) e marca do projeto
 ```
 
 ## Decisões de interface (Windows + Linux)
