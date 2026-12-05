@@ -6,6 +6,7 @@
   import { modals } from '$lib/modals.svelte';
   import { isTauri, openTextFile, saveTextAs } from '$lib/native';
   import { store } from '$lib/workspace.svelte';
+  import { updates } from '$lib/updates.svelte';
   import CommandPalette from '$lib/components/CommandPalette.svelte';
   import Dialogs from '$lib/components/Dialogs.svelte';
   import LibraryDialog from '$lib/components/LibraryDialog.svelte';
@@ -66,6 +67,9 @@
   onMount(() => {
     void store.init();
     void ai.refresh();
+    void updates.check().then(() => {
+      if (updates.available) store.notify(`Atualização ${updates.version} disponível. Use a seta no topo para instalar.`);
+    });
 
     const onKeydown = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;

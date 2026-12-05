@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ChevronDown, Download, Minus, Plus, Search, Settings, Square, Upload, X } from '@lucide/svelte';
+  import { ChevronDown, CircleArrowUp, Download, Minus, Plus, RefreshCw, Search, Settings, Square, Upload, X } from '@lucide/svelte';
   import { clickOutside } from '$lib/actions';
   import { appWindow, isTauri } from '$lib/native';
   import { modals } from '$lib/modals.svelte';
+  import { updates } from '$lib/updates.svelte';
   import { store } from '$lib/workspace.svelte';
   import { formatBytes } from '$lib/utils';
 
@@ -21,6 +22,11 @@
       .then((stop) => (unlisten = stop));
     return () => unlisten?.();
   });
+
+  async function installUpdate() {
+    if (await updates.install()) return;
+    if (updates.error) store.notify('Não foi possível instalar a atualização.', 'error');
+  }
 </script>
 
 <header class="titlebar">
@@ -111,6 +117,22 @@
     <button type="button" class="icon-action" title="Exportar backup (.json)" onclick={onExport}>
       <Download size={15} strokeWidth={1.7} />
     </button>
+    {#if updates.available}
+      <button
+        type="button"
+        class="icon-action icon-action--update"
+        title={updates.installing ? 'Baixando atualização…' : `Atualizar para ${updates.version}`}
+        aria-label={updates.installing ? 'Baixando atualização' : `Atualizar para ${updates.version}`}
+        onclick={installUpdate}
+        disabled={updates.installing}
+      >
+        {#if updates.installing}
+          <span class="update-spin"><RefreshCw size={15} strokeWidth={1.8} /></span>
+        {:else}
+          <CircleArrowUp size={15} strokeWidth={1.8} />
+        {/if}
+      </button>
+    {/if}
     <button
       type="button"
       class="icon-action"
@@ -352,6 +374,24 @@
     color: var(--foreground);
   }
 
+  .icon-action:disabled {
+    opacity: 0.55;
+  }
+
+  .icon-action--update,
+  .icon-action--update:hover {
+    color: var(--accent);
+  }
+
+  .icon-action--update:hover {
+    background: var(--accent-soft);
+  }
+
+  .update-spin {
+    display: grid;
+    animation: spin 1s linear infinite;
+  }
+
   .size-hint {
     margin: 0 6px;
     font-family: var(--font-mono);
@@ -433,6 +473,12 @@
     from {
       opacity: 0;
       transform: translateY(-3px);
+    }
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
     }
   }
 </style>

@@ -2,6 +2,7 @@
   import { Download, ExternalLink, RefreshCw, Upload } from '@lucide/svelte';
   import { ai } from '$lib/ai-state.svelte';
   import { isTauri, openExternal, openTextFile, saveTextAs } from '$lib/native';
+  import { updates } from '$lib/updates.svelte';
   import { store } from '$lib/workspace.svelte';
   import { formatDateTime } from '$lib/utils';
   import Button from './ui/Button.svelte';
@@ -60,6 +61,17 @@
       await ai.refresh();
       if (!ai.available) store.notify('Instale o Ollama para usar as sugestões locais.', 'error');
     }
+  }
+
+  async function checkUpdates() {
+    await updates.check();
+    if (updates.error) store.notify('Não foi possível verificar atualizações.', 'error');
+    else if (!updates.available) store.notify('Você já está na versão mais recente.');
+  }
+
+  async function installUpdate() {
+    if (await updates.install()) return;
+    if (updates.error) store.notify('Não foi possível instalar a atualização.', 'error');
   }
 </script>
 
@@ -170,9 +182,71 @@
   </section>
 
   <section class="block">
+    <h3>Atualizações</h3>
+    <p class="hint">
+      Versão atual: <b>{__APP_VERSION__}</b>. O app verifica o GitHub ao abrir e instala apenas
+      atualizações assinadas.
+    </p>
+    <div class="status" data-ok={!updates.error} title={updates.error}>
+      <span class="dot"></span>
+      <span class="status-text">
+        {#if updates.checking}
+          Verificando atualizações…
+        {:else if updates.installing}
+          {updates.progress === null ? 'Instalando atualização…' : `Baixando atualização… ${updates.progress}%`}
+        {:else if updates.available}
+          Versão {updates.version} disponível.
+        {:else if updates.error}
+          Não foi possível verificar agora.
+        {:else if updates.checked}
+          Você está na versão mais recente.
+        {:else if isTauri}
+          Verificação automática ao abrir.
+        {:else}
+          Atualização automática no desktop.
+        {/if}
+      </span>
+      {#if isTauri && !updates.installing}
+        <button type="button" class="refresh" title="Verificar de novo" onclick={checkUpdates} disabled={updates.checking}>
+          <span class="refresh-icon" data-busy={updates.checking}>
+            <RefreshCw size={12} strokeWidth={1.8} />
+          </span>
+        </button>
+      {/if}
+    </div>
+    {#if updates.error}
+      <p class="hint">Sem conexão com o GitHub? Baixe a versão mais recente manualmente.</p>
+    {/if}
+    <div class="actions">
+      {#if isTauri}
+        {#if updates.available}
+          <Button variant="primary" size="sm" onclick={installUpdate} disabled={updates.installing}>
+            <Download size={13} strokeWidth={1.8} /> Atualizar agora
+          </Button>
+        {:else}
+          <Button variant="outline" size="sm" onclick={checkUpdates} disabled={updates.checking || updates.installing}>
+            <RefreshCw size={13} strokeWidth={1.8} /> Verificar atualizações
+          </Button>
+        {/if}
+      {:else}
+        <Button variant="outline" size="sm" onclick={() => updates.openReleases()}>
+          <ExternalLink size={13} strokeWidth={1.8} /> Abrir releases
+        </Button>
+      {/if}
+    </div>
+    {#if isTauri}
+      <div class="links">
+        <button type="button" class="link" onclick={() => updates.openReleases()}>
+          <ExternalLink size={12} strokeWidth={1.7} /> Ver releases no GitHub
+        </button>
+      </div>
+    {/if}
+  </section>
+
+  <section class="block">
     <h3>Sobre</h3>
     <p class="hint">
-      Open Winlin Prompt <b>{__APP_VERSION__}</b> — interface Svelte 5 com núcleo em Rust (Tauri v2).
+      Open Winlin Prompt — interface Svelte 5 com núcleo em Rust (Tauri v2).
       A mesma interface roda como site.
     </p>
     <div class="links">
