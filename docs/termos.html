@@ -49,7 +49,7 @@
       <p class="legal-deck">Regras simples para usar o app e este site. O código é MIT; seus dados ficam com você. Ao instalar ou usar o Open Winlin Prompt, você concorda com estes termos.</p>
       <dl class="legal-meta">
         <div><dt>Atualizado</dt><dd>4 de dezembro de 2026</dd></div>
-        <div><dt>Versão</dt><dd>2.0.0</dd></div>
+        <div><dt>Versão</dt><dd>2.1.0</dd></div>
         <div><dt>Licença</dt><dd>MIT</dd></div>
       </dl>
     </div>
@@ -103,8 +103,8 @@
         <section id="seu-conteudo">
           <h2>Seu conteúdo e backups</h2>
           <p>Você mantém os direitos sobre prompts, notas, anexos e demais conteúdos que criar. O projeto não reivindica propriedade sobre eles e não recebe uma cópia.</p>
-          <p>O workspace fica no seu computador ou no <code>localStorage</code> do navegador. Faça backups com frequência. O backup em JSON inclui anexos e chaves de API, então trate o arquivo como sensível. A importação substitui o workspace atual.</p>
-          <p>Não há backup automático, sincronização em nuvem nem garantia de recuperação se o arquivo for apagado, corrompido ou perdido. Guarde cópias em locais que você controla.</p>
+          <p>O workspace fica no seu computador ou no <code>localStorage</code> do navegador. No desktop, prompts e notas também são gravados em Markdown dentro da pasta de cada projeto, com versões anteriores em <code>historico</code>. A lista de palavras mais usadas fica em <code>word-frequency.json</code>. Faça backups com frequência. O backup em JSON inclui anexos e chaves de API, mas não inclui as pastas de projeto nem a lista de palavras, então trate o arquivo como sensível. A importação substitui o workspace atual.</p>
+          <p>Não há backup automático, sincronização em nuvem nem garantia de recuperação se os arquivos forem apagados, corrompidos ou perdidos. Guarde cópias em locais que você controla.</p>
         </section>
 
         <section id="terceiros">
@@ -115,7 +115,7 @@
 
         <section id="versoes">
           <h2>Versões e atualizações</h2>
-          <p>A versão atual é a 2.0.0. Atualizações são baixadas manualmente na página de releases; o app não se atualiza sozinho e não consulta um servidor de versões.</p>
+          <p>A versão atual é a 2.1.0. Atualizações são baixadas manualmente na página de releases; o app não se atualiza sozinho e não consulta um servidor de versões.</p>
           <p>Versões antigas podem não abrir workspaces mais novos. Antes de atualizar, exporte um backup. Mudanças importantes são descritas nas notas da versão no GitHub.</p>
         </section>
 
@@ -139,7 +139,7 @@
 
         <section id="encerramento">
           <h2>Encerramento</h2>
-          <p>Você pode parar de usar o app a qualquer momento, desinstalá-lo e apagar o <code>workspace.json</code>, o <code>localStorage</code> e os backups que criou. Como os dados são locais, não há conta a encerrar.</p>
+          <p>Você pode parar de usar o app a qualquer momento, desinstalá-lo e apagar o <code>workspace.json</code>, o <code>word-frequency.json</code>, a pasta <code>projects</code>, o <code>localStorage</code> e os backups que criou. Como os dados são locais, não há conta a encerrar.</p>
           <p>As seções sobre licença, conteúdo, garantias, responsabilidade e lei continuam valendo depois do encerramento do uso.</p>
         </section>
 

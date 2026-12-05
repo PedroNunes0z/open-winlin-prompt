@@ -76,8 +76,10 @@ export interface Project {
   id: string;
   name: string;
   createdAt: string;
-  /** Pasta do disco que o projeto acompanha. */
+  /** Pasta do disco que o projeto acompanha para @referências. */
   folder: string;
+  /** Pasta gerenciada pelo app no desktop, com prompts e histórico em arquivos. */
+  storagePath: string;
   /** Arquivos da pasta, em caminhos relativos com barras normais. */
   files: string[];
   prompts: Prompt[];

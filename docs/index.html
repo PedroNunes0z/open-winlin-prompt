@@ -33,7 +33,7 @@
     "name": "Open Winlin Prompt",
     "applicationCategory": "ProductivityApplication",
     "operatingSystem": "Windows 10, Windows 11, Linux",
-    "softwareVersion": "2.0.0",
+    "softwareVersion": "2.1.0",
     "url": "https://pedronunes0z.github.io/open-winlin-prompt/",
     "downloadUrl": "https://github.com/PedroNunes0z/open-winlin-prompt/releases/latest",
     "image": "https://pedronunes0z.github.io/open-winlin-prompt/assets/app-editor-light.png",
@@ -57,7 +57,7 @@
       <span class="brand__word">Open Winlin <em>Prompt</em></span>
     </a>
     <div class="hero__bar-right">
-      <span class="version">v2.0.0</span>
+      <span class="version">v2.1.0</span>
       <a class="bar-link" href="https://github.com/PedroNunes0z/open-winlin-prompt">GitHub</a>
     </div>
   </div>
@@ -93,7 +93,7 @@
         </nav>
         <div class="rail__foot">
           <a class="rail__download" href="https://github.com/PedroNunes0z/open-winlin-prompt/releases/latest">Baixar o app</a>
-          <span>v2.0.0</span>
+          <span>v2.1.0</span>
         </div>
       </div>
     </aside>
@@ -107,7 +107,7 @@
         <div class="ledger">
           <article class="entry">
             <h3>Editor Markdown</h3>
-            <p>Negrito, títulos, código, links e listas com atalhos. O botão acende no formato em que o cursor está e desfaz no segundo clique.</p>
+            <p>Negrito, títulos, código, links e listas com atalhos. O botão acende no formato em que o cursor está e desfaz no segundo clique. Enquanto você digita, ele sugere as palavras que mais usa.</p>
           </article>
           <article class="entry">
             <h3>Prévia fiel</h3>
@@ -156,7 +156,7 @@
           <div class="local__copy">
             <h2>IA local, se você quiser.</h2>
             <p>Com o Ollama aberto e as sugestões ativadas, o editor sugere uma continuação, encurta um trecho ou corrige a gramática. O modelo roda no seu computador, em <code>127.0.0.1:11434</code>, e o texto não sai da máquina.</p>
-            <p class="local__fine">Sem Ollama, o app abre, edita e salva normalmente. As sugestões ficam desligadas até você ativá-las.</p>
+            <p class="local__fine">Sem Ollama, o app abre, edita e salva normalmente. As sugestões da IA ficam desligadas até você ativá-las; as sugestões de palavras frequentes continuam locais.</p>
           </div>
           <div class="local__demo">
             <div class="note">
@@ -174,17 +174,20 @@
         <div class="data">
           <div class="data__copy">
             <h2>Tudo fica no seu disco.</h2>
-            <p>No desktop, o projeto é gravado em <code>workspace.json</code>. No navegador, em <code>localStorage</code>. Não há servidor do projeto no meio.</p>
+            <p>No desktop, o workspace é gravado em <code>workspace.json</code> e cada projeto ganha uma pasta com prompts e notas em Markdown e o histórico anterior. As palavras aprendidas ficam em <code>word-frequency.json</code>. No navegador, tudo fica no <code>localStorage</code>. Não há servidor do projeto no meio.</p>
             <a class="text-link" href="./privacidade.html">Ler a política de privacidade</a>
           </div>
           <div class="data__files">
             <dl class="manifest">
-              <div class="manifest__row"><dt>Windows</dt><dd><code>%APPDATA%\<wbr>com.pedronunes.openwinlinprompt\<wbr>workspace.json</code></dd></div>
-              <div class="manifest__row"><dt>Linux</dt><dd><code>~/.local/share/<wbr>com.pedronunes.openwinlinprompt/<wbr>workspace.json</code></dd></div>
+              <div class="manifest__row"><dt>Windows</dt><dd><code>%APPDATA%\<wbr>com.pedronunes.openwinlinprompt\</code></dd></div>
+              <div class="manifest__row"><dt>Linux</dt><dd><code>~/.local/share/<wbr>com.pedronunes.openwinlinprompt/</code></dd></div>
+              <div class="manifest__row"><dt>Workspace</dt><dd><code>workspace.json</code></dd></div>
+              <div class="manifest__row"><dt>Projetos</dt><dd><code>projects/&lt;projeto&gt;/</code></dd></div>
+              <div class="manifest__row"><dt>Palavras</dt><dd><code>word-frequency.json</code></dd></div>
               <div class="manifest__row"><dt>Navegador</dt><dd><code>localStorage</code></dd></div>
               <div class="manifest__row"><dt>Backup</dt><dd><code>open-winlin-prompt-backup.json</code></dd></div>
             </dl>
-            <p class="data__fine">Os anexos binários vão no mesmo JSON, em base64.</p>
+            <p class="data__fine">Os anexos binários vão no mesmo JSON, em base64. O backup não inclui a lista de palavras.</p>
           </div>
         </div>
       </section>
@@ -202,11 +205,11 @@
             </details>
             <details>
               <summary>A IA é obrigatória?</summary>
-              <p>Não. O editor, a prévia, a biblioteca, o quadro e as notas funcionam sem Ollama. As sugestões podem ser desligadas nas configurações.</p>
+              <p>Não. O editor, a prévia, a biblioteca, o quadro e as notas funcionam sem Ollama, e as sugestões de palavras frequentes são locais. As sugestões da IA podem ser desligadas nas configurações.</p>
             </details>
             <details>
               <summary>Onde ficam meus prompts e anexos?</summary>
-              <p>No seu computador. No desktop, o workspace fica em <code>workspace.json</code> na pasta de dados do aplicativo; na versão web, no <code>localStorage</code> do navegador.</p>
+              <p>No seu computador. No desktop, o workspace fica em <code>workspace.json</code>, cada projeto tem sua pasta em <code>projects/</code> e as palavras ficam em <code>word-frequency.json</code>; na versão web, no <code>localStorage</code> do navegador.</p>
             </details>
             <details>
               <summary>Como levo tudo para outro computador?</summary>
@@ -230,7 +233,7 @@
     <div class="shell-wide">
       <h2>Menos abas.<br />Mais prompt bom.</h2>
       <div class="install__cta">
-        <p>Baixe a versão 2.0.0 para Windows ou Linux. O editor já vem com um projeto de exemplo; o primeiro prompt pode ser o seu.</p>
+        <p>Baixe a versão 2.1.0 para Windows ou Linux. O editor já vem com um projeto de exemplo; o primeiro prompt pode ser o seu.</p>
         <a class="btn" href="https://github.com/PedroNunes0z/open-winlin-prompt/releases/latest">Ver instaladores</a>
       </div>
       <div class="install__systems">

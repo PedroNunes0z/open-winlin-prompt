@@ -15,6 +15,7 @@ import type {
 } from './types';
 import { isTextFileName, joinPath, nowIso, uid } from './utils';
 import * as native from './native';
+import { wordbook } from './wordbook.svelte';
 
 const STORAGE_KEY = 'open-winlin-prompt.workspace.v2';
 const LEGACY_KEY = 'open-winlin-prompt.workspace.v1';
@@ -60,6 +61,9 @@ class WorkspaceStore {
 
   #saveTimer: ReturnType<typeof setTimeout> | null = null;
   #toastId = 0;
+  #syncingProjects = false;
+  #syncQueued = false;
+  #projectSyncError = false;
 
   /* ---------------- leitura ---------------- */
 
@@ -115,7 +119,7 @@ class WorkspaceStore {
       if (native.isTauri) {
         const raw = await native.loadWorkspaceRaw();
         this.data = raw ? normalizeWorkspace(JSON.parse(raw)) : createSeedWorkspace();
-        if (!raw) await this.saveNow();
+        if (!raw) await native.saveWorkspaceRaw(JSON.stringify(this.data));
       } else {
         const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_KEY);
         this.data = raw ? normalizeWorkspace(JSON.parse(raw)) : createSeedWorkspace();
@@ -126,8 +130,12 @@ class WorkspaceStore {
       this.notify('O workspace salvo não pôde ser lido. Começamos com um exemplo.', 'error');
       this.data = createSeedWorkspace();
     } finally {
+      await wordbook.init(this.data.projects);
       this.loaded = true;
-      if (native.isTauri && this.project.folder) void this.refreshFolder();
+      if (native.isTauri) {
+        await this.syncProjectFiles();
+        if (this.project.folder) void this.refreshFolder();
+      }
     }
   }
 
@@ -145,6 +153,8 @@ class WorkspaceStore {
       if (native.isTauri) await native.saveWorkspaceRaw(json);
       else localStorage.setItem(STORAGE_KEY, json);
       this.saveState = 'saved';
+      wordbook.refresh(this.data.projects);
+      if (native.isTauri) void this.syncProjectFiles();
     } catch (error) {
       console.error('Falha ao salvar:', error);
       this.saveState = 'error';
@@ -168,6 +178,7 @@ class WorkspaceStore {
       name: name.trim() || 'Projeto sem nome',
       createdAt: nowIso(),
       folder: '',
+      storagePath: '',
       files: [],
       prompts: [],
       attachments: [],
@@ -208,9 +219,17 @@ class WorkspaceStore {
       this.notify('É preciso manter ao menos um projeto.', 'error');
       return;
     }
+    const removed = this.data.projects.find((project) => project.id === id);
+    const storagePath = removed?.storagePath ?? '';
     this.data.projects = this.data.projects.filter((project) => project.id !== id);
     if (this.data.activeProjectId === id) this.selectProject(this.data.projects[0].id);
     this.save();
+    if (storagePath) {
+      void native.deleteProjectFolder(storagePath).catch((error) => {
+        console.error(error);
+        this.notify('A pasta do projeto não pôde ser apagada.', 'error');
+      });
+    }
   }
 
   /* ---------------- pasta do projeto ---------------- */
@@ -233,6 +252,84 @@ class WorkspaceStore {
       console.error(error);
       this.notify('Não foi possível ler a pasta do projeto.', 'error');
     }
+  }
+
+  /** Cria/atualiza a pasta real do projeto: prompts, notas e histórico. */
+  async syncProjectFiles(): Promise<void> {
+    if (!native.isTauri) return;
+    if (this.#syncingProjects) {
+      this.#syncQueued = true;
+      return;
+    }
+    this.#syncingProjects = true;
+    try {
+      const results = await native.syncProjects(
+        this.data.projects.map((project) => ({
+          id: project.id,
+          name: project.name,
+          createdAt: project.createdAt,
+          storagePath: project.storagePath,
+          prompts: project.prompts.map((prompt) => ({
+            id: prompt.id,
+            name: prompt.name,
+            content: prompt.content,
+            updatedAt: prompt.updatedAt,
+          })),
+          notes: project.notes.map((note) => ({
+            id: note.id,
+            text: note.text,
+            updatedAt: note.updatedAt,
+          })),
+          meta: {
+            folder: project.folder,
+            files: project.files,
+            board: project.board,
+            tasks: project.tasks,
+            apis: project.apis.map((api) => ({ ...api, apiKey: '' })),
+            ides: project.ides,
+            websites: project.websites,
+            activeNoteId: project.activeNoteId,
+            attachments: project.attachments.map((attachment) => ({
+              id: attachment.id,
+              name: attachment.name,
+              mime: attachment.mime,
+              size: attachment.size,
+              path: attachment.path,
+              createdAt: attachment.createdAt,
+            })),
+          },
+        })),
+      );
+      let changed = false;
+      for (const result of results) {
+        const project = this.data.projects.find((item) => item.id === result.id);
+        if (project && project.storagePath !== result.path) {
+          project.storagePath = result.path;
+          changed = true;
+        }
+      }
+      this.#projectSyncError = false;
+      if (changed) this.save();
+    } catch (error) {
+      console.error('Não foi possível gravar os arquivos do projeto:', error);
+      if (!this.#projectSyncError) {
+        this.#projectSyncError = true;
+        this.notify('Os arquivos do projeto não puderam ser gravados no disco.', 'error');
+      }
+    } finally {
+      this.#syncingProjects = false;
+      if (this.#syncQueued) {
+        this.#syncQueued = false;
+        void this.syncProjectFiles();
+      }
+    }
+  }
+
+  async revealProjectStorage(): Promise<void> {
+    if (!native.isTauri) return;
+    if (!this.project.storagePath) await this.syncProjectFiles();
+    const path = this.project.storagePath;
+    if (path) await native.revealPath(path);
   }
 
   /** Troca @referências pelos caminhos completos no disco, para colar fora do app. */
@@ -483,6 +580,8 @@ class WorkspaceStore {
   async importJson(text: string): Promise<boolean> {
     try {
       this.data = normalizeWorkspace(JSON.parse(text));
+      /* Caminhos do backup podem ser de outra máquina. O sync recria abaixo. */
+      for (const project of this.data.projects) project.storagePath = '';
       this.view = 'editor';
       this.activeAttachmentId = null;
       await this.saveNow();
@@ -497,6 +596,7 @@ class WorkspaceStore {
 
   reset(): void {
     this.data = createSeedWorkspace();
+    for (const project of this.data.projects) project.storagePath = '';
     this.view = 'editor';
     this.saveNow();
     this.notify('Workspace restaurado para o exemplo.');

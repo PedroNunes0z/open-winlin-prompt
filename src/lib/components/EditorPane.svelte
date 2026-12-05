@@ -6,6 +6,7 @@
   import { modals } from '$lib/modals.svelte';
   import { aiGenerate } from '$lib/native';
   import { store } from '$lib/workspace.svelte';
+  import { wordbook, type WordEntry } from '$lib/wordbook.svelte';
   import Button from './ui/Button.svelte';
   import Dialog from './ui/Dialog.svelte';
 
@@ -14,6 +15,9 @@
   let currentId = $state('');
   let mention = $state<{ query: string; start: number } | null>(null);
   let mentionPos = $state({ x: 20, y: 0, above: true });
+  let wordPos = $state({ x: 20, y: 0, above: true });
+  let wordHidden = $state(false);
+  let caret = $state(0);
   let suggestion = $state<{ text: string } | null>(null);
   let suggesting = $state(false);
   let selection = $state({ start: 0, end: 0, text: '' });
@@ -27,6 +31,21 @@
   const prompt = $derived(store.prompt);
 
   const sizeTokens = { auto: 90, short: 40, medium: 90, long: 200 } as const;
+
+  const wordPrefix = $derived.by(() => {
+    if (!text || selection.text.trim() || mention || suggestion || wordHidden) return '';
+    const before = text.slice(0, caret);
+    const match = /([\p{L}][\p{L}\p{M}\p{N}_'-]{1,32})$/u.exec(before);
+    return match?.[1] ?? '';
+  });
+
+  const wordCandidates = $derived(wordPrefix ? wordbook.suggest(wordPrefix, 5) : []);
+
+  $effect(() => {
+    if (!wordCandidates.length || !element) return;
+    const point = caretPoint(element, caret);
+    wordPos = { x: point.x, y: point.y, above: point.y > 248 };
+  });
 
   const mentions = $derived.by(() => {
     if (!mention) return [];
@@ -56,6 +75,8 @@
       suggestion = null;
       mention = null;
       selection = { start: 0, end: 0, text: '' };
+      caret = 0;
+      wordHidden = false;
     }
   });
 
@@ -77,6 +98,7 @@
       end: el.selectionEnd,
       text: el.value.slice(el.selectionStart, el.selectionEnd),
     };
+    caret = el.selectionStart;
     if (selection.text.trim()) suggestion = null;
     if (mention) placeMention(el.selectionStart);
     editor.refresh();
@@ -154,12 +176,38 @@
   function insertMention(insert: string) {
     if (!mention) return;
     const start = mention.start;
-    const caret = element?.selectionStart ?? start;
+    const end = element?.selectionStart ?? start;
     element?.focus();
-    element?.setSelectionRange(start, caret);
+    element?.setSelectionRange(start, end);
     editor.replaceSelection(`${insert} `);
     mention = null;
+    wordHidden = true;
     text = editor.value();
+    syncSelection();
+  }
+
+  function acceptWord(entry: WordEntry) {
+    const el = element;
+    if (!el) return;
+    const current = el.value;
+    const before = current.slice(0, el.selectionStart);
+    const match = /([\p{L}][\p{L}\p{M}\p{N}_'-]{1,32})$/u.exec(before);
+    if (!match) return;
+    const typed = match[1];
+    const tail = /^[\p{L}\p{M}\p{N}_'-]*/u.exec(current.slice(el.selectionStart))?.[0] ?? '';
+    const start = el.selectionStart - typed.length;
+    let replacement = entry.word;
+    if (/^\p{Lu}/u.test(typed) && /^\p{Ll}/u.test(replacement)) {
+      replacement = replacement.charAt(0).toUpperCase() + replacement.slice(1);
+    }
+    el.focus();
+    el.setSelectionRange(start, el.selectionStart + tail.length);
+    editor.replaceSelection(replacement);
+    wordHidden = true;
+    suggestion = null;
+    text = editor.value();
+    caret = editor.caret();
+    syncSelection();
   }
 
   function scheduleSuggestion() {
@@ -206,6 +254,9 @@
     const suffix = suggestion.text.startsWith('\n') ? suggestion.text : ` ${suggestion.text}`;
     editor.insert(suffix);
     suggestion = null;
+    wordHidden = true;
+    text = editor.value();
+    syncSelection();
   }
 
   async function runSelectionAction(action: 'reduce' | 'expand' | 'grammar') {
@@ -259,6 +310,7 @@
     const el = target ?? element;
     if (!el) return;
     updateMentions(el.value, el.selectionStart);
+    wordHidden = false;
     syncSelection();
   }
 
@@ -277,9 +329,24 @@
       afterHistory(event.target as HTMLTextAreaElement | null);
       return;
     }
+    if (event.key === 'Tab' && wordCandidates.length && !mention) {
+      event.preventDefault();
+      acceptWord(wordCandidates[0]);
+      return;
+    }
     if (event.key === 'Tab' && suggestion) {
       event.preventDefault();
       acceptSuggestion();
+      return;
+    }
+    if (event.key === 'Escape' && mention) {
+      event.preventDefault();
+      mention = null;
+      return;
+    }
+    if (event.key === 'Escape' && wordCandidates.length) {
+      event.preventDefault();
+      wordHidden = true;
       return;
     }
     if (event.key === 'Escape' && suggestion) {
@@ -292,7 +359,6 @@
       insertMention(mentions[0].insert);
       return;
     }
-    if (event.key === 'Escape' && mention) mention = null;
     if ((event.ctrlKey || event.metaKey) && event.key === ' ') {
       event.preventDefault();
       void requestSuggestion();
@@ -321,6 +387,13 @@
         placeholder="# Comece a escrever seu prompt&#10;&#10;Digite @ para referenciar um prompt ou anexo."
         oninput={(event) => {
           const el = event.currentTarget;
+          caret = el.selectionStart;
+          selection = {
+            start: el.selectionStart,
+            end: el.selectionEnd,
+            text: el.value.slice(el.selectionStart, el.selectionEnd),
+          };
+          wordHidden = false;
           editor.record(el.value, el.selectionStart, el.selectionEnd);
           store.setContent(el.value);
           updateMentions(el.value, el.selectionStart);
@@ -332,7 +405,11 @@
         onmouseup={syncSelection}
         onclick={syncSelection}
         onselect={syncSelection}
-        onblur={() => setTimeout(() => (mention = null), 120)}
+        onblur={() =>
+          setTimeout(() => {
+            mention = null;
+            wordHidden = true;
+          }, 150)}
       ></textarea>
 
       {#if mention && mentions.length}
@@ -357,6 +434,33 @@
               <span class="mention-name">{item.name}</span>
             </button>
           {/each}
+        </div>
+      {/if}
+
+      {#if wordCandidates.length}
+        <div
+          class="mention word-suggest"
+          role="listbox"
+          aria-label="Palavras frequentes"
+          data-above={wordPos.above}
+          style:left="{wordPos.x}px"
+          style:top="{wordPos.y}px"
+        >
+          <p class="mention-label">Palavras frequentes</p>
+          {#each wordCandidates as entry (entry.word)}
+            <button
+              type="button"
+              class="mention-row word-suggest-row"
+              role="option"
+              aria-selected="false"
+              onmousedown={(event) => event.preventDefault()}
+              onclick={() => acceptWord(entry)}
+            >
+              <span class="mention-name">{entry.word}</span>
+              <span class="word-count">{entry.count}×</span>
+            </button>
+          {/each}
+          <p class="word-suggest-hint"><kbd>Tab</kbd> completar · <kbd>Esc</kbd> fechar</p>
         </div>
       {/if}
 
@@ -534,6 +638,27 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .word-suggest {
+    width: min(260px, calc(100% - 16px));
+  }
+
+  .word-suggest-row {
+    justify-content: space-between;
+  }
+
+  .word-count {
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: var(--muted-foreground);
+  }
+
+  .word-suggest-hint {
+    margin: 5px 7px 2px;
+    font-size: 9.5px;
+    color: var(--muted-foreground);
   }
 
   .suggestion {

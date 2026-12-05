@@ -46,10 +46,10 @@
   <div class="legal-hero">
     <div class="shell-wide">
       <h1>Política de Privacidade</h1>
-      <p class="legal-deck">O app guarda o workspace no seu computador. O site não usa analytics. Esta página descreve o que existe hoje, na versão 2.0.0.</p>
+      <p class="legal-deck">O app guarda o workspace no seu computador. O site não usa analytics. Esta página descreve o que existe hoje, na versão 2.1.0.</p>
       <dl class="legal-meta">
         <div><dt>Atualizado</dt><dd>4 de dezembro de 2026</dd></div>
-        <div><dt>Versão</dt><dd>2.0.0</dd></div>
+        <div><dt>Versão</dt><dd>2.1.0</dd></div>
         <div><dt>Abrangência</dt><dd>app desktop, interface web e este site</dd></div>
       </dl>
     </div>
@@ -94,13 +94,15 @@
           <h2>O que fica no seu computador</h2>
           <p>O workspace é um arquivo JSON que contém projetos e prompts, anexos, itens da biblioteca, colunas e cartões do quadro, notas, preferências de IA e o registro do último backup.</p>
           <p>Imagens, PDFs, áudio e vídeo ficam em base64 dentro do JSON; arquivos de texto ficam legíveis. Tudo viaja junto com o workspace. Chaves de API da biblioteca também ficam no arquivo, em texto puro.</p>
+          <p>No desktop, o app mantém também uma pasta por projeto com os prompts e as notas em Markdown e o histórico anterior em arquivos separados. A pasta fica em <code>projects</code>, dentro da pasta de dados. O <code>projeto.json</code> guarda metadados do quadro e da biblioteca, mas não copia o valor das chaves de API.</p>
+          <p>As palavras mais usadas nos textos ficam em <code>word-frequency.json</code>, também na pasta de dados, e alimentam as sugestões enquanto você digita. Esse arquivo é local e não entra no backup JSON.</p>
           <h3>Onde o arquivo fica</h3>
           <dl class="legal-records">
-            <div><dt>Windows</dt><dd><code>%APPDATA%\<wbr>com.pedronunes.openwinlinprompt\<wbr>workspace.json</code></dd></div>
-            <div><dt>Linux</dt><dd><code>~/.local/share/<wbr>com.pedronunes.openwinlinprompt/<wbr>workspace.json</code></dd></div>
-            <div><dt>Interface web</dt><dd><code>localStorage</code>, chave <code>open-winlin-prompt.workspace.v2</code></dd></div>
+            <div><dt>Windows</dt><dd><code>%APPDATA%\<wbr>com.pedronunes.openwinlinprompt\<wbr>workspace.json</code>, <code>word-frequency.json</code> e <code>projects\</code></dd></div>
+            <div><dt>Linux</dt><dd><code>~/.local/share/<wbr>com.pedronunes.openwinlinprompt/<wbr>workspace.json</code>, <code>word-frequency.json</code> e <code>projects/</code></dd></div>
+            <div><dt>Interface web</dt><dd><code>localStorage</code>, chaves <code>open-winlin-prompt.workspace.v2</code> e <code>open-winlin-prompt.words.v1</code></dd></div>
           </dl>
-          <p>No desktop, a pasta de dados é criada na primeira execução. A gravação é feita em um arquivo temporário e renomeada, para reduzir o risco de um JSON pela metade. O app também guarda o caminho da pasta vinculada ao projeto e os nomes dos arquivos dessa pasta.</p>
+          <p>No desktop, a pasta de dados é criada na primeira execução. A gravação do workspace é feita em um arquivo temporário e renomeada, para reduzir o risco de um JSON pela metade. O app também guarda o caminho da pasta vinculada ao projeto, os nomes dos arquivos dessa pasta e o caminho da pasta gerenciada.</p>
           <div class="legal-callout">
             <p><strong>Chaves de API ficam em texto puro.</strong> Trate o <code>workspace.json</code> e o backup como arquivos sensíveis. Não os coloque em repositórios públicos nem em pastas compartilhadas sem controle de acesso.</p>
           </div>
@@ -121,8 +123,8 @@
 
         <section id="web">
           <h2>Versão web</h2>
-          <p>A interface também pode rodar no navegador, quando o projeto é executado dessa forma. Nesse caso, o workspace inteiro fica no <code>localStorage</code> do navegador, na chave <code>open-winlin-prompt.workspace.v2</code>. Não há servidor do projeto no meio.</p>
-          <p>Limpar os dados do site ou do navegador apaga esse workspace. O backup JSON é a forma de levar o conteúdo para outro navegador ou computador. O site institucional não usa esse armazenamento.</p>
+          <p>A interface também pode rodar no navegador, quando o projeto é executado dessa forma. Nesse caso, o workspace inteiro fica no <code>localStorage</code> do navegador, na chave <code>open-winlin-prompt.workspace.v2</code>. As palavras aprendidas ficam na chave <code>open-winlin-prompt.words.v1</code>. Não há servidor do projeto no meio.</p>
+          <p>Limpar os dados do site ou do navegador apaga esse workspace e as palavras aprendidas. O backup JSON é a forma de levar o conteúdo para outro navegador ou computador, mas não inclui a lista de palavras. O site institucional não usa esse armazenamento.</p>
         </section>
 
         <section id="site">
@@ -147,7 +149,7 @@
           <p>Como o projeto não mantém seus dados em servidor, o controle está na sua máquina. Você pode:</p>
           <ul>
             <li>exportar uma cópia completa pelo backup em JSON;</li>
-            <li>apagar o <code>workspace.json</code> no desktop ou limpar o <code>localStorage</code> na versão web;</li>
+            <li>apagar o <code>workspace.json</code>, o <code>word-frequency.json</code> e a pasta <code>projects</code> no desktop, ou limpar o <code>localStorage</code> na versão web;</li>
             <li>desinstalar o app e apagar os backups que você mesmo criou;</li>
             <li>abrir uma issue para tirar dúvidas sobre o funcionamento do app.</li>
           </ul>

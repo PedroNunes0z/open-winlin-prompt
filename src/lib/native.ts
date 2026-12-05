@@ -27,6 +27,59 @@ export async function saveWorkspaceRaw(contents: string): Promise<void> {
   await invoke('save_workspace', { contents });
 }
 
+/* ---------------- palavras frequentes ---------------- */
+
+export async function loadWordbookRaw(): Promise<string | null> {
+  if (!isTauri) return null;
+  return invoke<string | null>('load_wordbook');
+}
+
+export async function saveWordbookRaw(contents: string): Promise<void> {
+  if (!isTauri) return;
+  await invoke('save_wordbook', { contents });
+}
+
+/* -------- pastas reais dos projetos (desktop) -------- */
+
+export interface ProjectSyncPrompt {
+  id: string;
+  name: string;
+  content: string;
+  updatedAt: string;
+}
+
+export interface ProjectSyncNote {
+  id: string;
+  text: string;
+  updatedAt: string;
+}
+
+export interface ProjectSyncPayload {
+  id: string;
+  name: string;
+  createdAt: string;
+  storagePath: string;
+  prompts: ProjectSyncPrompt[];
+  notes: ProjectSyncNote[];
+  meta: Record<string, unknown>;
+}
+
+export interface ProjectSyncResult {
+  id: string;
+  path: string;
+}
+
+/** Espelha o projeto em arquivos Markdown, com histórico de versões. */
+export async function syncProjects(projects: ProjectSyncPayload[]): Promise<ProjectSyncResult[]> {
+  if (!isTauri) return [];
+  return invoke<ProjectSyncResult[]>('sync_projects', { projects });
+}
+
+export async function deleteProjectFolder(path: string): Promise<void> {
+  if (!isTauri || !path) return;
+  await invoke('delete_project_folder', { path });
+}
+
 /* ---------------- arquivos ---------------- */
 
 export async function saveTextAs(contents: string, defaultName: string): Promise<string | null> {
@@ -72,7 +125,7 @@ export async function revealProjectFolder(): Promise<void> {
 }
 
 /** Escolhe uma pasta no disco para o projeto acompanhar. */
-export async function pickFolderPath(title = 'Apontar a pasta do projeto'): Promise<string | null> {
+export async function pickFolderPath(title = 'Escolher pasta de referência para @'): Promise<string | null> {
   if (!isTauri) return null;
   const { open } = await import('@tauri-apps/plugin-dialog');
   const selected = await open({ directory: true, multiple: false, title });

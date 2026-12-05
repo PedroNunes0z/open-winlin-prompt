@@ -89,6 +89,7 @@ function seedProject(): Project {
     name: 'Meu primeiro projeto',
     createdAt: nowIso(),
     folder: '',
+    storagePath: '',
     files: [],
     prompts: [promptGuide, promptReference],
     attachments: [

@@ -76,6 +76,7 @@ export function normalizeWorkspace(raw: unknown): Workspace {
       name: asString(project.name, 'Projeto sem nome'),
       createdAt: asString(project.createdAt, nowIso()),
       folder: asString(project.folder),
+      storagePath: asString(project.storagePath),
       files: Array.isArray(project.files) ? project.files.filter((file: unknown) => typeof file === 'string') : [],
       prompts,
       attachments: (Array.isArray(project.attachments) ? project.attachments : []).map(

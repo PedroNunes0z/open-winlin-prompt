@@ -109,7 +109,7 @@
           onclick={() => void pickFolder()}
         >
           <FolderPlus size={11} strokeWidth={1.8} />
-          <span class="folder-label">Apontar pasta do projeto</span>
+          <span class="folder-label">Pasta de referência</span>
         </button>
       {/if}
     </div>
@@ -373,8 +373,18 @@
     </div>
     <div class="foot-actions">
       {#if isTauri}
+        {#if project.storagePath}
+          <button
+            type="button"
+            class="link-btn"
+            title={project.storagePath}
+            onclick={() => void store.revealProjectStorage()}
+          >
+            <FolderOpen size={12} strokeWidth={1.7} /> Pasta do projeto
+          </button>
+        {/if}
         <button type="button" class="link-btn" onclick={() => revealProjectFolder()}>
-          <FolderOpen size={12} strokeWidth={1.7} /> Abrir pasta de dados
+          <FolderOpen size={12} strokeWidth={1.7} /> Pasta de dados
         </button>
       {:else}
         <span class="foot-note">Versão web · dados no navegador</span>

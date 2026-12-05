@@ -6,7 +6,8 @@
 
 <p align="center">
   Estúdio local de prompts em Markdown — prévia instantânea, biblioteca de APIs/IDEs/sites<br>
-  e sugestões de escrita <b>100% offline</b> (Ollama), com interface Svelte 5 e núcleo em Rust.
+  sugestões de escrita <b>100% offline</b> (Ollama), palavras frequentes e pastas por projeto,<br>
+  com interface Svelte 5 e núcleo em Rust.
 </p>
 
 <p align="center">
@@ -40,6 +41,8 @@ A mesma interface também abre no navegador (`npm run dev`), sem empacotamento �
 - **Biblioteca** — APIs (com provedor, URL, chave local e modelos), IDEs e sites, com escolha rápida do tipo no `+` da seção; os links abrem no navegador do sistema;
 - **Quadro de tarefas** — post-its arrastáveis entre *A fazer*, *Em andamento* e *Concluído*;
 - **Notas e lembretes** — folhas pautadas com cor de papel e data/hora de lembrete;
+- **Sugestões de palavras** — o editor aprende as palavras mais usadas em `word-frequency.json` e completa o que você está digitando; `Tab` aceita, `Esc` fecha;
+- **Arquivos por projeto** — no desktop, cada projeto ganha uma pasta em `projects/` com prompts e notas em Markdown, `projeto.json` e versões anteriores em `historico/`;
 - **IA local opcional** — sugestões de continuação (`Ctrl+Espaço`), além de *Reduzir*, *Aumentar* e *Corrigir gramática* sobre o texto selecionado;
 - **Temas claro e escuro** com seis cores de destaque, sem glassmorphism (funciona bem também em WebKitGTK/Wayland);
 - **Layout responsivo** — barra de título, de formatação e painéis se ajustam a janelas estreitas;
@@ -98,7 +101,7 @@ O build produz `.msi`/`.exe` (NSIS) no Windows e `.deb`/`.AppImage` no Linux. Os
 | `Ctrl+B` / `Ctrl+I` | Negrito / itálico |
 | `Ctrl+Shift+C` | Copiar o Markdown do prompt |
 | `Ctrl+Espaço` | Pedir sugestão à IA local |
-| `Tab` / `Esc` | Aceitar / ignorar a sugestão |
+| `Tab` / `Esc` | Aceitar / fechar sugestão de palavra ou IA |
 | `@` | Referenciar prompt ou anexo |
 
 - Selecione um trecho no editor para usar **Reduzir**, **Aumentar** ou **Corrigir gramática**.
@@ -109,7 +112,7 @@ O build produz `.msi`/`.exe` (NSIS) no Windows e `.deb`/`.AppImage` no Linux. Os
 
 1. Instale o [Ollama](https://ollama.com/download);
 2. Baixe o modelo: `ollama pull qwen2.5-coder:1.5b`;
-3. Em **Configurações → Sugestões de escrita**, ligue as sugestões e escolha o modelo.
+3. Em **Configurações → Sugestões com IA**, ligue as sugestões e escolha o modelo.
 
 No desktop, a conversa com o Ollama passa pelo Rust (`ai_status` e `ai_generate`), então não há CORS nem configuração de `OLLAMA_ORIGINS`. Nada do seu texto sai da máquina.
 
@@ -120,7 +123,18 @@ No desktop, o workspace é gravado de forma atômica em `workspace.json` dentro 
 - **Windows:** `%APPDATA%\com.pedronunes.openwinlinprompt\workspace.json`
 - **Linux:** `~/.local/share/com.pedronunes.openwinlinprompt/workspace.json`
 
-O botão **Abrir pasta de dados** (barra lateral) abre essa pasta no gerenciador de arquivos. Na versão web, tudo fica no `localStorage` do navegador.
+Na mesma pasta ficam `word-frequency.json` (palavras aprendidas) e `projects/`, com uma pasta por projeto:
+
+```text
+projects/Meu-projeto-1a2b3c4d/
+├── prompts/*.md
+├── notas/*.md
+├── historico/<prompt>-<id>/<data>.md
+├── projeto.json
+└── LEIA-ME.txt
+```
+
+O botão **Pasta do projeto** (barra lateral) abre a pasta do projeto ativo; **Pasta de dados** abre a raiz. A versão web mantém workspace e palavras no `localStorage` e não cria pastas.
 
 ## Estrutura do projeto
 
@@ -133,6 +147,7 @@ open-winlin-prompt/
 │   ├── App.svelte                  # layout, atalhos e avisos
 │   └── lib/
 │       ├── workspace.svelte.ts     # estado reativo + persistência
+│       ├── wordbook.svelte.ts      # palavras frequentes e sugestões
 │       ├── native.ts               # ponte Tauri ↔ navegador
 │       ├── markdown.ts             # GFM, realce, KaTeX e sanitização
 │       ├── normalize.ts            # importa backups novos e antigos

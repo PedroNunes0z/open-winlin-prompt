@@ -147,12 +147,10 @@
     overflow: hidden;
   }
 
-  /* Desktop, não página web: nada de seleção acidental em controles. */
+  /* Controles não selecionam; o texto de leitura continua selecionável. */
   button,
   [role='button'],
-  label,
-  .no-select,
-  .app-chrome {
+  .no-select {
     user-select: none;
     -webkit-user-select: none;
   }

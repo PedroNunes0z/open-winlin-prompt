@@ -111,19 +111,10 @@
       }
     };
 
-    // Desktop, não página: o menu de contexto só aparece em campos de texto.
-    const onContextMenu = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest('input, textarea, [contenteditable="true"], .selectable')) return;
-      event.preventDefault();
-    };
-
     window.addEventListener('keydown', onKeydown);
-    window.addEventListener('contextmenu', onContextMenu);
 
     return () => {
       window.removeEventListener('keydown', onKeydown);
-      window.removeEventListener('contextmenu', onContextMenu);
     };
   });
 </script>

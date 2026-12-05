@@ -97,13 +97,14 @@
   </section>
 
   <section class="block">
-    <h3>Sugestões de escrita</h3>
+    <h3>Sugestões com IA</h3>
     <p class="hint">
-      A IA roda no seu computador pelo Ollama. Nada do que você escreve sai daqui.
+      A IA roda no seu computador pelo Ollama. Nada do que você escreve sai daqui. As palavras
+      frequentes do editor são aprendidas localmente e não dependem da IA.
     </p>
     <div class="line">
-      <span class="line-label">Sugestões ativas</span>
-      <Switch checked={store.data.ai.enabled} label="Sugestões ativas" onchange={(value) => setAiEnabled(value)} />
+      <span class="line-label">Sugestões da IA ativas</span>
+      <Switch checked={store.data.ai.enabled} label="Sugestões da IA ativas" onchange={(value) => setAiEnabled(value)} />
     </div>
 
     <div class="status" data-ok={ai.available}>
