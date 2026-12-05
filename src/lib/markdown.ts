@@ -164,24 +164,11 @@ function linesForPreview(text: string): string {
     if (!line.trim()) {
       let next = i;
       while (next < lines.length && !lines[next].trim()) next += 1;
-      const after = next < lines.length ? lines[next] : '';
-      const keepBlank =
-        !hasContent ||
-        !after.trim() ||
-        NEEDS_BLANK_BEFORE.test(after) ||
-        prevKind === 'quote' ||
-        prevKind === 'table';
-      if (keepBlank) out.push('');
-      const loose =
-        !keepBlank &&
-        inList &&
-        !LIST_ITEM_LINE.test(after) &&
-        !/^\s/.test(after) &&
-        !INTERRUPTS_PARAGRAPH.test(after);
-      if (loose) {
-        out.push('');
-        inList = false;
-      }
+      // A linha em branco é a fronteira de parágrafo do Markdown; não pode
+      // desaparecer, ou o texto seguinte vira só mais uma linha do anterior.
+      out.push('');
+      inList = false;
+      prevKind = 'blank';
       i = next - 1;
       continue;
     }
