@@ -1,7 +1,7 @@
 /* Documentos legais — mesma base visual da apresentação. */
 
 .legal-head {
-  color: var(--chalk);
+  color: var(--paper);
   background: var(--forest);
 }
 .legal-head__in {
@@ -24,9 +24,9 @@
   text-decoration: none;
   transition: color 150ms ease;
 }
-.legal-nav a:hover { color: var(--chalk); }
+.legal-nav a:hover { color: var(--paper); }
 .legal-nav a[aria-current="page"] {
-  color: var(--chalk);
+  color: var(--paper);
   text-decoration: underline;
   text-underline-offset: 4px;
   text-decoration-color: var(--butter);
@@ -35,15 +35,15 @@
 
 .legal-hero {
   padding: clamp(28px, 4vw, 52px) 0 clamp(44px, 5vw, 68px);
-  color: var(--chalk);
+  color: var(--paper);
   background: var(--forest);
 }
 .legal-hero h1 {
-  max-width: 14ch;
-  color: var(--chalk);
-  font-size: clamp(46px, 7vw, 92px);
-  line-height: 0.94;
-  letter-spacing: -0.045em;
+  max-width: 16ch;
+  color: var(--paper);
+  font-size: clamp(44px, 5.2vw, 68px);
+  line-height: 1;
+  letter-spacing: -0.038em;
 }
 .legal-deck {
   max-width: 62ch;
@@ -64,10 +64,10 @@
 .legal-meta dt {
   color: var(--cream-dim);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.5;
 }
-.legal-meta dd { margin: 0; color: var(--chalk); font-size: 12px; line-height: 1.5; }
+.legal-meta dd { margin: 0; color: var(--paper); font-size: 12px; line-height: 1.5; }
 
 .legal-body { padding: clamp(48px, 6vw, 80px) 0 clamp(72px, 8vw, 112px); }
 .legal-grid {
@@ -150,7 +150,8 @@
   padding: 18px 20px;
   color: var(--muted);
   background: var(--paper);
-  border-left: 4px solid var(--butter);
+  border: 1px solid var(--line);
+  border-radius: 5px;
 }
 .legal-callout p { font-size: 14.5px; line-height: 1.65; }
 .legal-callout p + p { margin-top: 9px; }

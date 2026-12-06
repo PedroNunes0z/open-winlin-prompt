@@ -6,7 +6,7 @@
   <title>Open Winlin Prompt — um estúdio local para prompts em Markdown</title>
   <meta name="description" content="Um estúdio local para prompts em Markdown. Editor com prévia, biblioteca, quadro, notas e backup no mesmo projeto. Grátis, offline e open source." />
   <meta name="author" content="Pedro Nunes" />
-  <meta name="theme-color" content="#133b2b" />
+  <meta name="theme-color" content="#153d2d" />
   <meta name="color-scheme" content="light" />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="pt_BR" />
@@ -41,7 +41,7 @@
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL" }
   }
   </script>
-  <link rel="stylesheet" href="./design.css" />
+  <link rel="stylesheet" href="./design.css?v=20261207" />
 </head>
 <body>
 <a class="skip" href="#conteudo">Ir para o conteúdo</a>
@@ -56,25 +56,37 @@
       </svg>
       <span class="brand__word">Open Winlin <em>Prompt</em></span>
     </a>
+    <nav class="hero__nav" aria-label="Navegação principal">
+      <a href="#mesa">Recursos</a>
+      <a href="#telas">Telas</a>
+      <a href="#dados">Privacidade</a>
+      <a href="#instalar">Instalar</a>
+    </nav>
     <div class="hero__bar-right">
-      <span class="version">v2.1.1</span>
       <a class="bar-link" href="https://github.com/PedroNunes0z/open-winlin-prompt">GitHub</a>
+      <a class="bar-download" href="https://github.com/PedroNunes0z/open-winlin-prompt/releases/latest">Baixar <span>v2.1.1</span></a>
     </div>
   </div>
 
-  <div class="hero__body shell-wide">
-    <h1>Um estúdio local para<br class="hero__break" /> prompts em <span class="hero__last">Markdown.<span class="caret" aria-hidden="true"></span></span></h1>
-    <div class="hero__deck">
-      <p class="hero__lead">Escreva, revise e organize sem trocar de janela. O editor fica no centro; biblioteca, quadro e notas ficam ao lado, no mesmo projeto.</p>
+  <div class="hero__stage shell-wide">
+    <div class="hero__copy">
+      <h1>Um estúdio local para prompts em <span class="hero__last">Markdown.<span class="caret" aria-hidden="true"></span></span></h1>
+      <p class="hero__lead">Escreva, revise e organize sem trocar de janela. Editor, biblioteca, quadro e notas ficam no mesmo projeto, salvo no seu computador.</p>
       <div class="hero__actions">
         <a class="btn" href="https://github.com/PedroNunes0z/open-winlin-prompt/releases/latest">Baixar o app</a>
         <a class="text-link text-link--light" href="https://github.com/PedroNunes0z/open-winlin-prompt">Ver o código</a>
         <p class="hero__note">Grátis e aberto. Windows 10/11 e Linux.</p>
       </div>
     </div>
-    <figure class="hero__shot">
-      <img src="./assets/app-editor-light.png" width="1440" height="900" alt="O editor do Open Winlin Prompt com o guia de Markdown à esquerda e a prévia formatada à direita" fetchpriority="high" />
-    </figure>
+    <div class="hero__visual">
+      <figure class="hero__shot">
+        <img src="./assets/app-editor-light.png" width="1440" height="900" alt="O editor do Open Winlin Prompt com o guia de Markdown à esquerda e a prévia formatada à direita" fetchpriority="high" />
+      </figure>
+      <p class="hero__caption">
+        <span>Editor e prévia lado a lado.</span>
+        <code>Markdown · GFM · KaTeX</code>
+      </p>
+    </div>
   </div>
 </header>
 
@@ -82,7 +94,7 @@
   <div class="workspace shell">
     <aside class="rail">
       <div class="rail__inner">
-        <p class="rail__title" id="rail-title">Conteúdo</p>
+        <p class="rail__title" id="rail-title">Nesta página</p>
         <nav class="rail__nav" aria-labelledby="rail-title">
           <a href="#mesa">A mesa</a>
           <a href="#telas">Telas</a>
@@ -107,7 +119,7 @@
         <div class="ledger">
           <article class="entry">
             <h3>Editor Markdown</h3>
-            <p>Negrito, títulos, código, links e listas com atalhos. O botão acende no formato em que o cursor está e desfaz no segundo clique. Enquanto você digita, ele sugere as palavras que mais usa.</p>
+            <p>Negrito, títulos, código, links e listas com atalhos. O botão acompanha o formato do cursor e desfaz no segundo clique. Enquanto você digita, ele sugere as palavras que mais usa.</p>
           </article>
           <article class="entry">
             <h3>Prévia fiel</h3>
@@ -134,18 +146,24 @@
 
       <section class="section" id="telas">
         <div class="screens">
-          <div class="screens__intro">
-            <h2>O projeto por dentro.</h2>
-            <p>O quadro guarda o que ainda está em movimento. As notas guardam o que você não quer perder.</p>
+          <div class="screens__head">
+            <div class="screens__intro">
+              <h2>O projeto por dentro.</h2>
+              <p>O quadro guarda o que ainda está em movimento. As notas guardam o que você não quer perder.</p>
+            </div>
+            <div class="screen-tabs" role="tablist" aria-label="Telas do aplicativo">
+              <button id="tab-board" type="button" role="tab" aria-selected="true" aria-controls="panel-board" data-screen="board">Quadro</button>
+              <button id="tab-notes" type="button" role="tab" aria-selected="false" aria-controls="panel-notes" data-screen="notes" tabindex="-1">Notas</button>
+            </div>
           </div>
           <div class="screens__plates">
-            <figure class="plate">
-              <img src="./assets/app-board-dark.png" width="1440" height="900" loading="lazy" alt="Quadro de tarefas com post-its em três colunas no tema escuro" />
-              <figcaption><strong>Quadro de tarefas</strong> Três colunas de post-its. Arraste um cartão para mudar de etapa.</figcaption>
+            <figure class="plate" id="panel-board" role="tabpanel" aria-labelledby="tab-board">
+              <img src="./assets/app-board-light.png" width="1440" height="900" loading="lazy" alt="Quadro de tarefas com post-its em três colunas no tema claro" />
+              <figcaption><strong>Quadro de tarefas</strong><span>Três colunas de post-its. Arraste um cartão para mudar de etapa.</span></figcaption>
             </figure>
-            <figure class="plate plate--notes">
-              <img src="./assets/app-notes-dark.png" width="1440" height="900" loading="lazy" alt="Nota em papel pautado com lembrete e cor de folha no tema escuro" />
-              <figcaption><strong>Notas e lembretes</strong> Papel pautado, cor de folha e um lembrete com data e hora.</figcaption>
+            <figure class="plate" id="panel-notes" role="tabpanel" aria-labelledby="tab-notes">
+              <img src="./assets/app-notes-light.png" width="1440" height="900" loading="lazy" alt="Nota em papel pautado com lembrete e cor de folha no tema claro" />
+              <figcaption><strong>Notas e lembretes</strong><span>Papel pautado, cor de folha e um lembrete com data e hora.</span></figcaption>
             </figure>
           </div>
         </div>
@@ -231,10 +249,13 @@
 
   <section class="install" id="instalar">
     <div class="shell-wide">
-      <h2>Menos abas.<br />Mais prompt bom.</h2>
+      <h2>Menos abas. Mais prompt bom.</h2>
       <div class="install__cta">
         <p>Baixe a versão 2.1.1 para Windows ou Linux. O editor já vem com um projeto de exemplo; o primeiro prompt pode ser o seu.</p>
-        <a class="btn" href="https://github.com/PedroNunes0z/open-winlin-prompt/releases/latest">Ver instaladores</a>
+        <div class="install__actions">
+          <a class="btn" href="https://github.com/PedroNunes0z/open-winlin-prompt/releases/latest">Ver instaladores</a>
+          <a class="text-link text-link--light" href="https://github.com/PedroNunes0z/open-winlin-prompt">Código no GitHub</a>
+        </div>
       </div>
       <div class="install__systems">
         <div>
@@ -282,6 +303,6 @@
   </div>
 </footer>
 
-<script src="./design.js" defer></script>
+<script src="./design.js?v=20261207" defer></script>
 </body>
 </html>
