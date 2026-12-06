@@ -24,6 +24,7 @@
   } from '@lucide/svelte';
   import { clickOutside } from '$lib/actions';
   import { editor, type FormatKind } from '$lib/editor.svelte';
+  import { fileKind, fileKindInfo, stripFileExtension, type FileKind } from '$lib/formats';
   import { modals } from '$lib/modals.svelte';
   import { isTauri, saveTextAs } from '$lib/native';
   import { store } from '$lib/workspace.svelte';
@@ -31,6 +32,7 @@
   import AttachmentView from './AttachmentView.svelte';
   import BoardView from './BoardView.svelte';
   import EditorPane from './EditorPane.svelte';
+  import FileKindBadge from './FileKindBadge.svelte';
   import NotesView from './NotesView.svelte';
   import PreviewPane from './PreviewPane.svelte';
 
@@ -41,6 +43,11 @@
   let headingOpen = $state(false);
 
   const recentPrompts = $derived(store.recentPrompts.slice(0, 6));
+  const prompt = $derived(store.prompt);
+  const kind = $derived<FileKind>(prompt ? fileKind(prompt.name) : 'txt');
+  const info = $derived(fileKindInfo(kind));
+  const markdownTools = $derived(kind === 'md');
+  const textTools = $derived(kind === 'md' || kind === 'txt');
   const headingLevels = [1, 2, 3];
 
   const formatButtons: { kind: FormatKind; label: string; icon: typeof Bold }[] = [
@@ -56,6 +63,10 @@
   const trailingFormats = formatButtons.slice(2);
 
   function tidy() {
+    if (!textTools) {
+      store.notify('Organizar espaços vale para arquivos Markdown e de texto simples.', 'error');
+      return;
+    }
     const current = store.prompt?.content ?? '';
     if (!current.trim()) return;
     const next = current
@@ -67,7 +78,7 @@
       .replace(/^\n+/, '')
       .trimEnd() + '\n';
     if (next === current) {
-      store.notify('O prompt já está organizado.');
+      store.notify('O arquivo já está organizado.');
       return;
     }
     editor.setValue(next);
@@ -75,24 +86,23 @@
     store.notify('Espaços, quebras e linhas finais organizados.');
   }
 
-  async function copyMarkdown() {
-    const content = store.resolveMentions(store.prompt?.content ?? '');
+  async function copyContent() {
+    const content = store.prompt?.content ?? '';
+    const value = textTools ? store.resolveMentions(content) : content;
     try {
-      await navigator.clipboard.writeText(content);
-      store.notify('Markdown copiado.');
+      await navigator.clipboard.writeText(value);
+      store.notify('Conteúdo copiado.');
     } catch {
       store.notify('Não foi possível copiar.', 'error');
     }
   }
 
   async function download() {
-    const prompt = store.prompt;
-    if (!prompt) return;
-    const saved = await saveTextAs(prompt.content, slugFileName(prompt.name));
+    const current = store.prompt;
+    if (!current) return;
+    const saved = await saveTextAs(current.content, slugFileName(current.name));
     if (saved) store.notify(`Arquivo salvo em ${saved}.`);
   }
-
-  const stripExtension = (name: string) => name.replace(/\.md$/i, '');
 
   /** "agora", "12 min", "3 h" ou a data, em pt-BR. */
   function recentLabel(iso: string): string {
@@ -115,7 +125,9 @@
     if (!files.length) return;
     await store.addAttachments(files);
     for (const file of files) editor.insert(`@${file.name}`);
-    store.notify(files.length === 1 ? 'Anexo referenciado no prompt.' : 'Anexos referenciados no prompt.');
+    store.notify(
+      files.length === 1 ? 'Anexo referenciado no arquivo.' : 'Anexos referenciados no arquivo.',
+    );
   }
 
   /** No app, escolhe no disco; no navegador, cai no input de arquivos. */
@@ -162,8 +174,9 @@
         <PanelLeft size={14} strokeWidth={1.7} />
       {/if}
     </button>
-    <div class="tabs" role="tablist" aria-label="Prompts abertos">
+    <div class="tabs" role="tablist" aria-label="Arquivos abertos">
       {#each store.tabs as tab (tab.id)}
+        {@const tabKind = fileKind(tab.name)}
         <div class="tab" data-active={tab.id === store.data.activePromptId}>
           <button
             type="button"
@@ -173,7 +186,8 @@
             onclick={() => store.openPrompt(tab.id)}
             title={tab.name}
           >
-            {tab.name.replace(/\.md$/i, '')}
+            <span class="tab-name">{stripFileExtension(tab.name) || tab.name}</span>
+            <FileKindBadge kind={tabKind} />
           </button>
           <button
             type="button"
@@ -185,95 +199,110 @@
           </button>
         </div>
       {/each}
+      <button
+        type="button"
+        class="new-tab"
+        title="Novo arquivo (Ctrl+N)"
+        aria-label="Novo arquivo"
+        onclick={() => (modals.createPrompt = true)}
+      >
+        <Plus size={14} strokeWidth={1.9} />
+      </button>
     </div>
-    <button type="button" class="new-tab" title="Novo prompt (Ctrl+N)" onclick={() => (modals.createPrompt = true)}>
-      <Plus size={14} strokeWidth={1.9} />
-    </button>
   </div>
 
   {#if store.view === 'editor' && store.prompt}
   <div class="toolbar app-chrome">
     <div class="group">
-      {#each leadingFormats as button (button.kind)}
-        <button
-          type="button"
-          class="format-btn"
-          title={button.label}
-          aria-label={button.label}
-          aria-pressed={editor.active[button.kind]}
-          data-active={editor.active[button.kind]}
-          onclick={() => editor.format(button.kind)}
-        >
-          <button.icon size={15} strokeWidth={1.8} />
+      {#if markdownTools}
+        {#each leadingFormats as button (button.kind)}
+          <button
+            type="button"
+            class="format-btn"
+            title={button.label}
+            aria-label={button.label}
+            aria-pressed={editor.active[button.kind]}
+            data-active={editor.active[button.kind]}
+            onclick={() => editor.format(button.kind)}
+          >
+            <button.icon size={15} strokeWidth={1.8} />
+          </button>
+        {/each}
+        <div class="heading-anchor">
+          <button
+            type="button"
+            class="format-btn"
+            title="Níveis de título"
+            aria-label="Níveis de título"
+            aria-haspopup="menu"
+            aria-expanded={headingOpen}
+            data-active={editor.active.heading}
+            onclick={() => (headingOpen = !headingOpen)}
+          >
+            <Heading size={15} strokeWidth={1.8} />
+          </button>
+          {#if headingOpen}
+            <div class="heading-menu" role="menu" use:clickOutside={() => (headingOpen = false)}>
+              {#each headingLevels as level (level)}
+                <button
+                  type="button"
+                  class="heading-row"
+                  role="menuitem"
+                  onclick={() => {
+                    editor.heading(level);
+                    headingOpen = false;
+                  }}
+                >
+                  <span class="heading-tag">H{level}</span>
+                  <span>Título {level}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </div>
+        {#each trailingFormats as button (button.kind)}
+          <button
+            type="button"
+            class="format-btn"
+            title={button.label}
+            aria-label={button.label}
+            aria-pressed={editor.active[button.kind]}
+            data-active={editor.active[button.kind]}
+            onclick={() => editor.format(button.kind)}
+          >
+            <button.icon size={15} strokeWidth={1.8} />
+          </button>
+        {/each}
+      {/if}
+
+      {#if textTools}
+        <span class="divider"></span>
+        <button type="button" class="tool-btn" onclick={tidy} title="Organizar espaços e quebras de linha">
+          <Sparkles size={14} strokeWidth={1.7} />
+          <span class="tool-label">Melhorar</span>
         </button>
-      {/each}
-      <div class="heading-anchor">
-        <button
-          type="button"
-          class="format-btn"
-          title="Níveis de título"
-          aria-label="Níveis de título"
-          aria-haspopup="menu"
-          aria-expanded={headingOpen}
-          data-active={editor.active.heading}
-          onclick={() => (headingOpen = !headingOpen)}
-        >
-          <Heading size={15} strokeWidth={1.8} />
-        </button>
-        {#if headingOpen}
-          <div class="heading-menu" role="menu" use:clickOutside={() => (headingOpen = false)}>
-            {#each headingLevels as level (level)}
-              <button
-                type="button"
-                class="heading-row"
-                role="menuitem"
-                onclick={() => {
-                  editor.heading(level);
-                  headingOpen = false;
-                }}
-              >
-                <span class="heading-tag">H{level}</span>
-                <span>Título {level}</span>
-              </button>
-            {/each}
-          </div>
-        {/if}
-      </div>
-      {#each trailingFormats as button (button.kind)}
-        <button
-          type="button"
-          class="format-btn"
-          title={button.label}
-          aria-label={button.label}
-          aria-pressed={editor.active[button.kind]}
-          data-active={editor.active[button.kind]}
-          onclick={() => editor.format(button.kind)}
-        >
-          <button.icon size={15} strokeWidth={1.8} />
-        </button>
-      {/each}
-      <span class="divider"></span>
-      <button type="button" class="tool-btn" onclick={tidy} title="Organizar espaços e quebras de linha">
-        <Sparkles size={14} strokeWidth={1.7} />
-        <span class="tool-label">Melhorar</span>
-      </button>
+      {:else}
+        <span class="format-note">{info.short} · validação de sintaxe ativa</span>
+      {/if}
     </div>
 
     <div class="group group--right">
-      <button
-    type="button"
-    class="tool-btn"
-    title="Anexar arquivos e referenciar"
-    onclick={() => void attachFiles()}
-  >
-        <Paperclip size={14} strokeWidth={1.7} />
-        <span class="tool-label">Anexar</span>
-      </button>
-      <button type="button" class="tool-btn" title="Copiar markdown (Ctrl+Shift+C)" onclick={copyMarkdown}>
+      {#if textTools}
+        <button
+          type="button"
+          class="tool-btn"
+          title="Anexar arquivos e referenciar"
+          onclick={() => void attachFiles()}
+        >
+          <Paperclip size={14} strokeWidth={1.7} />
+          <span class="tool-label">Anexar</span>
+        </button>
+      {/if}
+      <button type="button" class="tool-btn" title="Copiar conteúdo (Ctrl+Shift+C)" onclick={copyContent}>
         <Copy size={14} strokeWidth={1.7} />
         <span class="tool-label">Copiar</span>
       </button>
-      <button type="button" class="tool-btn" title="Salvar como .md" onclick={download}>
+      <button type="button" class="tool-btn" title={`Salvar como .${info.extension}`} onclick={download}>
         <Download size={14} strokeWidth={1.7} />
         <span class="tool-label">Baixar</span>
       </button>
@@ -302,14 +331,14 @@
       <div class="empty-card">
         <span class="empty-mark"><FilePlus2 size={22} strokeWidth={1.5} /></span>
         <h2>Nenhuma aba aberta</h2>
-        <p>Comece um arquivo novo ou retome um dos prompts recentes deste projeto.</p>
+        <p>Comece um arquivo novo ou retome um dos arquivos recentes deste projeto.</p>
 
         <div class="empty-actions">
           <button type="button" class="shortcut" data-tone="primary" onclick={() => (modals.createPrompt = true)}>
             <span class="shortcut-mark"><Plus size={15} strokeWidth={2.1} /></span>
             <span class="shortcut-text">
               <span class="shortcut-title">Novo arquivo</span>
-              <span class="shortcut-hint">Um prompt em Markdown, do zero</span>
+              <span class="shortcut-hint">Um arquivo de texto, do zero</span>
             </span>
             <kbd>Ctrl N</kbd>
           </button>
@@ -327,7 +356,7 @@
               <span class="shortcut-hint">
                 {recentPrompts.length === 0
                   ? 'Nada editado ainda'
-                  : `${recentPrompts.length} ${recentPrompts.length === 1 ? 'prompt' : 'prompts'} para retomar`}
+                  : `${recentPrompts.length} ${recentPrompts.length === 1 ? 'arquivo' : 'arquivos'} para retomar`}
               </span>
             </span>
             <span class="shortcut-chevron"><ChevronDown size={14} strokeWidth={1.8} /></span>
@@ -335,17 +364,19 @@
         </div>
 
         {#if recentOpen}
-          <ul class="recent-list" aria-label="Prompts recentes">
+          <ul class="recent-list" aria-label="Arquivos recentes">
             {#each recentPrompts as recent (recent.id)}
+              {@const recentKind = fileKind(recent.name)}
               <li>
                 <button type="button" class="recent-row" onclick={() => store.openPrompt(recent.id)}>
                   <FileText size={13} strokeWidth={1.7} />
-                  <span class="recent-name">{stripExtension(recent.name)}</span>
+                  <span class="recent-name">{stripFileExtension(recent.name) || recent.name}</span>
+                  <FileKindBadge kind={recentKind} />
                   <span class="recent-time">{recentLabel(recent.updatedAt)}</span>
                 </button>
               </li>
             {:else}
-              <li class="recent-empty">Crie o primeiro prompt deste projeto para vê-lo aqui.</li>
+              <li class="recent-empty">Crie o primeiro arquivo deste projeto para vê-lo aqui.</li>
             {/each}
           </ul>
         {/if}
@@ -459,14 +490,25 @@
   }
 
   .tab-main {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     padding: 0 4px 0 12px;
     height: 100%;
+    min-width: 0;
     font-size: 12px;
     color: var(--muted-foreground);
+  }
+
+  .tab-name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    max-width: 180px;
+    max-width: 154px;
+  }
+
+  .tab-main :global(.file-kind-badge) {
+    flex: none;
   }
 
   .tab[data-active='true'] .tab-main {
@@ -530,6 +572,15 @@
   .group--right {
     gap: 2px;
     margin-left: auto;
+  }
+
+  .format-note {
+    padding: 0 6px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.02em;
+    color: var(--muted-foreground);
+    white-space: nowrap;
   }
 
   .heading-anchor {

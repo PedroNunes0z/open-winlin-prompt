@@ -1,9 +1,12 @@
 <script lang="ts">
   import { ai } from '$lib/ai-state.svelte';
+  import { fileKind } from '$lib/formats';
   import { store } from '$lib/workspace.svelte';
   import { countWords } from '$lib/utils';
+  import FileKindBadge from './FileKindBadge.svelte';
 
   const content = $derived(store.prompt?.content ?? '');
+  const kind = $derived(store.prompt ? fileKind(store.prompt.name) : null);
   const words = $derived(countWords(content));
   const chars = $derived(content.length);
 
@@ -25,7 +28,10 @@
 <footer class="statusbar app-chrome">
   <span class="status-item status-item--strong">{store.project.name}</span>
   <span class="sep">/</span>
-  <span class="status-item">{store.prompt?.name ?? 'nenhum prompt'}</span>
+  <span class="status-item">{store.prompt?.name ?? 'nenhum arquivo'}</span>
+  {#if kind}
+    <FileKindBadge {kind} />
+  {/if}
   <span class="spacer"></span>
   <span class="status-item">{words} {words === 1 ? 'palavra' : 'palavras'}</span>
   <span class="sep">·</span>

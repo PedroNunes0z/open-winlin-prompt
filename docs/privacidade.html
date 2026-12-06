@@ -77,7 +77,7 @@
       <article class="legal-doc">
         <section id="resumo">
           <h2>Resumo</h2>
-          <p>O Open Winlin Prompt é um app local. Seus prompts, anexos, biblioteca, quadro e notas ficam no seu computador. Não existe conta nem servidor do projeto.</p>
+          <p>O Open Winlin Prompt é um app local. Seus arquivos de texto, anexos, biblioteca, quadro e notas ficam no seu computador. Não existe conta nem servidor do projeto.</p>
           <p>No desktop, o app conversa com o Ollama em <code>127.0.0.1:11434</code>, na sua própria máquina, e consulta a página oficial de releases no GitHub ao abrir para verificar se há atualização. Nenhum texto do workspace é enviado nessa consulta; o GitHub vê apenas dados técnicos da requisição, como o endereço IP. O site é estático e não tem analytics.</p>
           <div class="legal-callout">
             <p><strong>Em uma frase:</strong> nada do que você escreve passa por um servidor do desenvolvedor.</p>
@@ -87,14 +87,14 @@
         <section id="responsavel">
           <h2>Quem mantém o projeto</h2>
           <p>O Open Winlin Prompt é mantido por Pedro Nunes como um projeto pessoal de código aberto. Não há empresa, cadastro ou suporte com prazo de resposta.</p>
-          <p>Assuntos de privacidade podem ser abertos no <a href="https://github.com/PedroNunes0z/open-winlin-prompt/issues">repositório no GitHub</a>. Como os dados ficam com você, não existe um banco de dados do projeto para consultar, corrigir ou apagar. Não publique chaves de API nem prompts sensíveis em uma issue.</p>
+          <p>Assuntos de privacidade podem ser abertos no <a href="https://github.com/PedroNunes0z/open-winlin-prompt/issues">repositório no GitHub</a>. Como os dados ficam com você, não existe um banco de dados do projeto para consultar, corrigir ou apagar. Não publique chaves de API nem conteúdo sensível em uma issue.</p>
         </section>
 
         <section id="dados">
           <h2>O que fica no seu computador</h2>
-          <p>O workspace é um arquivo JSON que contém projetos e prompts, anexos, itens da biblioteca, colunas e cartões do quadro, notas, preferências de IA e o registro do último backup.</p>
+          <p>O workspace é um arquivo JSON que contém projetos e arquivos de texto, anexos, itens da biblioteca, colunas e cartões do quadro, notas, preferências de IA e o registro do último backup.</p>
           <p>Imagens, PDFs, áudio e vídeo ficam em base64 dentro do JSON; arquivos de texto ficam legíveis. Tudo viaja junto com o workspace. Chaves de API da biblioteca também ficam no arquivo, em texto puro.</p>
-          <p>No desktop, o app mantém também uma pasta por projeto com os prompts e as notas em Markdown e o histórico anterior em arquivos separados. A pasta fica em <code>projects</code>, dentro da pasta de dados. O <code>projeto.json</code> guarda metadados do quadro e da biblioteca, mas não copia o valor das chaves de API.</p>
+          <p>No desktop, o app mantém também uma pasta por projeto com os arquivos de texto e as notas em Markdown e o histórico anterior em arquivos separados. A pasta fica em <code>projects</code>, dentro da pasta de dados. O <code>projeto.json</code> guarda metadados do quadro e da biblioteca, mas não copia o valor das chaves de API.</p>
           <p>As palavras mais usadas nos textos ficam em <code>word-frequency.json</code>, também na pasta de dados, e alimentam as sugestões enquanto você digita. Esse arquivo é local e não entra no backup JSON.</p>
           <h3>Onde o arquivo fica</h3>
           <dl class="legal-records">

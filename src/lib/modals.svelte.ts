@@ -39,9 +39,9 @@ class Modals {
 
   askDeletePrompt(name: string, action: () => void): void {
     this.ask({
-      title: 'Excluir prompt?',
+      title: 'Excluir arquivo?',
       message: `"${name}" será removido deste projeto. Não dá para desfazer.`,
-      confirmLabel: 'Excluir prompt',
+      confirmLabel: 'Excluir arquivo',
       action,
     });
   }

@@ -144,7 +144,7 @@
     <div class="empty">
       <div class="empty-mark"><StickyNote size={22} strokeWidth={1.4} /></div>
       <h3>Sem notas por aqui</h3>
-      <p>Guarde uma ideia solta, um lembrete ou um rascunho que ainda não virou prompt.</p>
+      <p>Guarde uma ideia solta, um lembrete ou um rascunho que ainda não virou arquivo.</p>
       <Button variant="primary" onclick={() => store.addNote()}>Criar a primeira nota</Button>
     </div>
   {:else}

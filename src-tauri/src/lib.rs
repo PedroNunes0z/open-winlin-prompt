@@ -142,12 +142,27 @@ fn short_id(id: &str) -> String {
     }
 }
 
-fn strip_md(name: &str) -> &str {
-    let bytes = name.as_bytes();
-    if bytes.len() >= 3 && bytes[bytes.len() - 3..].eq_ignore_ascii_case(b".md") {
-        &name[..name.len() - 3]
-    } else {
-        name
+/// Extensões que o editor entende como arquivos de texto.
+const TEXT_EXTENSIONS: [&str; 9] = [
+    "md", "markdown", "txt", "csv", "json", "jsonc", "xml", "yaml", "yml",
+];
+
+fn extension_of(name: &str) -> Option<&str> {
+    Path::new(name).extension().and_then(|value| value.to_str())
+}
+
+fn is_text_extension(extension: &str) -> bool {
+    TEXT_EXTENSIONS
+        .iter()
+        .any(|allowed| extension.eq_ignore_ascii_case(allowed))
+}
+
+fn strip_text_extension(name: &str) -> &str {
+    match extension_of(name) {
+        Some(extension) if is_text_extension(extension) => {
+            &name[..name.len() - extension.len() - 1]
+        }
+        _ => name,
     }
 }
 
@@ -180,11 +195,15 @@ fn safe_name(value: &str, fallback: &str) -> String {
 }
 
 fn unique_file(names: &mut HashSet<String>, name: &str, id: &str) -> String {
-    let base = safe_name(strip_md(name), "prompt");
-    let mut candidate = format!("{base}.md");
+    let base = safe_name(strip_text_extension(name), "arquivo");
+    let extension = extension_of(name)
+        .filter(|value| is_text_extension(value))
+        .map(|value| value.to_ascii_lowercase())
+        .unwrap_or_else(|| "md".to_string());
+    let mut candidate = format!("{base}.{extension}");
     let mut suffix = 1;
     while !names.insert(candidate.to_lowercase()) {
-        candidate = format!("{base}-{}-{suffix}.md", short_id(id));
+        candidate = format!("{base}-{}-{suffix}.{extension}", short_id(id));
         suffix += 1;
     }
     candidate
@@ -218,7 +237,7 @@ fn history_files(dir: &Path) -> Vec<PathBuf> {
                 && path
                     .extension()
                     .and_then(|value| value.to_str())
-                    .map(|extension| extension.eq_ignore_ascii_case("md"))
+                    .map(is_text_extension)
                     .unwrap_or(false)
         })
         .collect()
@@ -232,7 +251,7 @@ fn snapshot_history(project_dir: &Path, prompt: &SyncPrompt, old: &str) -> Resul
     }
     let folder = format!(
         "{}-{}",
-        safe_name(strip_md(&prompt.name), "prompt"),
+        safe_name(strip_text_extension(&prompt.name), "arquivo"),
         short_id(&prompt.id)
     );
     let dir = project_dir.join("historico").join(folder);
@@ -254,14 +273,18 @@ fn snapshot_history(project_dir: &Path, prompt: &SyncPrompt, old: &str) -> Resul
         }
     }
 
+    let extension = extension_of(&prompt.name)
+        .filter(|value| is_text_extension(value))
+        .map(|value| value.to_ascii_lowercase())
+        .unwrap_or_else(|| "md".to_string());
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis();
-    let mut target = dir.join(format!("{stamp}.md"));
+    let mut target = dir.join(format!("{stamp}.{extension}"));
     let mut suffix = 1;
     while target.exists() {
-        target = dir.join(format!("{stamp}-{suffix}.md"));
+        target = dir.join(format!("{stamp}-{suffix}.{extension}"));
         suffix += 1;
     }
     fs::write(&target, old).map_err(|error| format!("Não foi possível guardar o histórico: {error}"))?;
@@ -288,7 +311,7 @@ fn safe_managed_path(subfolder: &str, file: &str) -> Option<PathBuf> {
     if !path
         .extension()
         .and_then(|value| value.to_str())
-        .map(|extension| extension.eq_ignore_ascii_case("md"))
+        .map(is_text_extension)
         .unwrap_or(false)
     {
         return None;
@@ -391,9 +414,9 @@ fn sync_one(root: &Path, project: &SyncProject) -> Result<PathBuf, String> {
     if !readme.exists() {
         let text = format!(
             "Open Winlin Prompt — projeto {}\n\n\
-             prompts/    versões atuais dos prompts em Markdown\n\
+             prompts/    versões atuais dos arquivos de texto\n\
              notas/      notas em Markdown\n\
-             historico/  versões anteriores, uma pasta por prompt\n\
+             historico/  versões anteriores, uma pasta por arquivo\n\
              projeto.json  metadados, quadro, tarefas e biblioteca\n\
              manifest.json controle interno dos arquivos\n",
             project.name
@@ -404,7 +427,7 @@ fn sync_one(root: &Path, project: &SyncProject) -> Result<PathBuf, String> {
     if !history_readme.exists() {
         write_atomic(
             &history_readme,
-            "Cada arquivo .md é uma versão anterior de um prompt.\n\
+            "Cada arquivo é uma versão anterior de um arquivo de texto.\n\
              Os nomes são carimbos de data e hora em milissegundos.\n",
         )?;
     }
@@ -521,10 +544,66 @@ mod tests {
     fn unsafe_traversal_is_reduced_to_a_plain_file_name() {
         assert_eq!(safe_name("../fora", "projeto"), "fora");
         assert_eq!(safe_name("CON", "projeto"), "arquivo-CON");
-        assert_eq!(strip_md("😀"), "😀");
+        assert_eq!(strip_text_extension("😀"), "😀");
+        assert_eq!(strip_text_extension("relatorio.final"), "relatorio.final");
         assert_eq!(short_id("proj_..\\..\\evil"), "evil");
         assert_eq!(short_id("proj_é"), "00000000");
         assert_eq!(unique_file(&mut HashSet::new(), "../Guia.md", "prompt_1"), "Guia.md");
+        assert_eq!(
+            unique_file(&mut HashSet::new(), "dados.JSON", "prompt_1"),
+            "dados.json"
+        );
+        assert_eq!(
+            unique_file(&mut HashSet::new(), "planilha.csv", "prompt_1"),
+            "planilha.csv"
+        );
+    }
+
+    #[test]
+    fn sync_keeps_the_text_file_extension() {
+        let root = std::env::temp_dir().join(format!(
+            "owp-ext-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let mut project = project("{\"ok\":true}");
+        project.prompts[0].name = "dados.json".to_string();
+        project.prompts.push(SyncPrompt {
+            id: "prompt_55556666-0000-0000-0000-000000000000".to_string(),
+            name: "tabela.csv".to_string(),
+            content: "a,b\n1,2\n".to_string(),
+        });
+        let dir = sync_one(&root, &project).unwrap();
+        assert!(dir.join("prompts").join("dados.json").is_file());
+        assert!(dir.join("prompts").join("tabela.csv").is_file());
+
+        let target = dir.join("prompts").join("dados.json");
+        let old = fs::read_to_string(&target).unwrap();
+        let file = fs::OpenOptions::new().write(true).open(&target).unwrap();
+        file.set_times(
+            fs::FileTimes::new()
+                .set_modified(SystemTime::now() - Duration::from_secs(120)),
+        )
+        .unwrap();
+        project.prompts[0].content = "{\"ok\":false}".to_string();
+        sync_one(&root, &project).unwrap();
+
+        let history = dir
+            .join("historico")
+            .join("dados-11112222")
+            .read_dir()
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().and_then(|value| value.to_str()) == Some("json"))
+            .collect::<Vec<_>>();
+        assert_eq!(history.len(), 1);
+        assert_eq!(fs::read_to_string(&history[0]).unwrap(), old);
+
+        fs::remove_dir_all(&root).unwrap();
     }
 }
 

@@ -18,10 +18,12 @@
     X,
   } from '@lucide/svelte';
   import { clickOutside } from '$lib/actions';
+  import { fileKind, stripFileExtension } from '$lib/formats';
   import { modals, type LibraryKind } from '$lib/modals.svelte';
   import { isTauri, openExternal, pickFolderPath, revealPath, revealProjectFolder } from '$lib/native';
   import { store } from '$lib/workspace.svelte';
   import { formatBytes } from '$lib/utils';
+  import FileKindBadge from './FileKindBadge.svelte';
 
   let fileInput = $state<HTMLInputElement | null>(null);
   let libraryMenuOpen = $state(false);
@@ -40,8 +42,6 @@
     if (files.length) await store.addAttachments(files);
     input.value = '';
   }
-
-  const stripExtension = (name: string) => name.replace(/\.md$/i, '');
 
   const folderName = $derived(
     project.folder.split(/[\\/]/).filter(Boolean).pop() || project.folder,
@@ -141,21 +141,22 @@
   <div class="scroll">
     <section class="group">
       <div class="group-head">
-        <span class="group-label">Prompts</span>
+        <span class="group-label">Arquivos</span>
         <button
           type="button"
           class="icon-btn"
-          title="Novo prompt"
+          title="Novo arquivo"
           onclick={() => (modals.createPrompt = true)}
         >
           <Plus size={13} strokeWidth={2} />
         </button>
       </div>
       {#if project.prompts.length === 0}
-        <p class="empty-hint">Nenhum prompt ainda. Crie o primeiro para começar.</p>
+        <p class="empty-hint">Nenhum arquivo ainda. Crie o primeiro para começar.</p>
       {/if}
       <ul class="list">
         {#each project.prompts as prompt (prompt.id)}
+          {@const promptKind = fileKind(prompt.name)}
           <li class="row" data-active={store.data.activePromptId === prompt.id}>
             <button
               type="button"
@@ -164,7 +165,8 @@
               title={prompt.name}
             >
               <span class="row-icon"><FileText size={13} strokeWidth={1.7} /></span>
-              <span class="row-name">{stripExtension(prompt.name)}</span>
+              <span class="row-name">{stripFileExtension(prompt.name) || prompt.name}</span>
+              <FileKindBadge kind={promptKind} />
             </button>
             <div class="row-actions">
               <button
@@ -208,7 +210,7 @@
           multiple
           hidden
           onchange={handleFiles}
-          accept="text/*,image/*,audio/*,video/*,.pdf,.json,.md,.csv"
+          accept="text/*,image/*,audio/*,video/*,.pdf,.json,.md,.csv,.txt,.xml,.yaml,.yml"
         />
       </div>
       {#if project.attachments.length === 0}
@@ -650,6 +652,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .row-main :global(.file-kind-badge) {
+    flex: none;
+    margin-right: 2px;
   }
 
   .row-out {

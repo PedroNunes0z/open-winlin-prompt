@@ -1,61 +1,8 @@
 import { Marked } from 'marked';
 import { markedHighlight } from 'marked-highlight';
-import hljs from 'highlight.js/lib/core';
-import javascript from 'highlight.js/lib/languages/javascript';
-import typescript from 'highlight.js/lib/languages/typescript';
-import python from 'highlight.js/lib/languages/python';
-import xml from 'highlight.js/lib/languages/xml';
-import css from 'highlight.js/lib/languages/css';
-import json from 'highlight.js/lib/languages/json';
-import bash from 'highlight.js/lib/languages/bash';
-import powershell from 'highlight.js/lib/languages/powershell';
-import sql from 'highlight.js/lib/languages/sql';
-import yaml from 'highlight.js/lib/languages/yaml';
-import markdown from 'highlight.js/lib/languages/markdown';
-import csharp from 'highlight.js/lib/languages/csharp';
-import java from 'highlight.js/lib/languages/java';
-import go from 'highlight.js/lib/languages/go';
-import rust from 'highlight.js/lib/languages/rust';
-import diff from 'highlight.js/lib/languages/diff';
-import ini from 'highlight.js/lib/languages/ini';
 import DOMPurify from 'dompurify';
 import katex from 'katex';
-
-const LANGUAGES: Record<string, any> = {
-  javascript,
-  js: javascript,
-  typescript,
-  ts: typescript,
-  python,
-  py: python,
-  html: xml,
-  xml,
-  css,
-  json,
-  bash,
-  sh: bash,
-  shell: bash,
-  powershell,
-  ps1: powershell,
-  sql,
-  yaml,
-  yml: yaml,
-  markdown,
-  md: markdown,
-  csharp,
-  cs: csharp,
-  java,
-  go,
-  rust,
-  rs: rust,
-  diff,
-  ini,
-  toml: ini,
-};
-
-for (const [name, language] of Object.entries(LANGUAGES)) {
-  hljs.registerLanguage(name, language);
-}
+import { hljs } from './highlight';
 
 const mathExtension = {
   name: 'math',

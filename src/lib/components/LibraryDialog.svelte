@@ -18,10 +18,10 @@
     kind === 'api'
       ? {
           title: 'Nova API',
-          description: 'Guarde provedor, URL e modelos. A chave fica no seu computador e nunca entra no prompt.',
+          description: 'Guarde provedor, URL e modelos. A chave fica no seu computador e nunca entra no arquivo.',
         }
       : kind === 'ide'
-        ? { title: 'Nova IDE', description: 'Um atalho para a ferramenta onde você escreve e testa prompts.' }
+        ? { title: 'Nova IDE', description: 'Um atalho para a ferramenta onde você escreve e testa textos.' }
         : { title: 'Novo site', description: 'Documentação, catálogo de modelos ou qualquer página que você consulta.' },
   );
 

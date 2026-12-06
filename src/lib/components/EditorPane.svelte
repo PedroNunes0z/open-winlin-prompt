@@ -1,12 +1,22 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { FileText, Sparkles } from '@lucide/svelte';
+  import { tick, onMount } from 'svelte';
+  import { AlertTriangle, CheckCircle2, FileText, Sparkles } from '@lucide/svelte';
   import { ai } from '$lib/ai-state.svelte';
   import { editor } from '$lib/editor.svelte';
+  import {
+    fileKind,
+    fileKindInfo,
+    offsetAt,
+    stripFileExtension,
+    validateFile,
+    type FileKind,
+    type ValidationIssue,
+  } from '$lib/formats';
   import { modals } from '$lib/modals.svelte';
   import { aiGenerate } from '$lib/native';
   import { store } from '$lib/workspace.svelte';
   import { wordbook, type WordEntry } from '$lib/wordbook.svelte';
+  import FileKindBadge from './FileKindBadge.svelte';
   import Button from './ui/Button.svelte';
   import Dialog from './ui/Dialog.svelte';
 
@@ -27,13 +37,38 @@
   let resultText = $state('');
   let pendingRange = $state<{ start: number; end: number; text: string } | null>(null);
   let suggestTimer: ReturnType<typeof setTimeout> | null = null;
+  let scrollTop = $state(0);
+  let lineHeights = $state<number[]>([]);
+  let lineHeightPx = $state(22);
+  let measureFrame = 0;
 
   const prompt = $derived(store.prompt);
+  const kind = $derived<FileKind>(prompt ? fileKind(prompt.name) : 'txt');
+  const info = $derived(fileKindInfo(kind));
+  const textTools = $derived(kind === 'md' || kind === 'txt');
+  const validation = $derived(info.structured ? validateFile(kind, text) : { ok: true, issues: [] });
+  const issues = $derived(validation.issues);
+  const lineCount = $derived(Math.max(1, text.split('\n').length));
+  const activeLine = $derived(text.slice(0, Math.min(caret, text.length)).split('\n').length);
+  const gutterWidth = $derived(Math.max(38, 18 + String(lineCount).length * 7));
+  const issueByLine = $derived.by(() => {
+    const lookup = new Map<number, ValidationIssue>();
+    for (const issue of validation.issues) {
+      if (!lookup.has(issue.line)) lookup.set(issue.line, issue);
+    }
+    return lookup;
+  });
 
   const sizeTokens = { auto: 90, short: 40, medium: 90, long: 200 } as const;
 
+  const placeholder = $derived.by(() => {
+    if (kind === 'md') return '# Comece a escrever seu arquivo\n\nDigite @ para referenciar um arquivo ou anexo.';
+    if (kind === 'txt') return 'Comece a escrever seu texto…';
+    return `Escreva o conteúdo do arquivo ${info.label} aqui…`;
+  });
+
   const wordPrefix = $derived.by(() => {
-    if (!text || selection.text.trim() || mention || suggestion || wordHidden) return '';
+    if (!textTools || !text || selection.text.trim() || mention || suggestion || wordHidden) return '';
     const before = text.slice(0, caret);
     const match = /([\p{L}][\p{L}\p{M}\p{N}_'-]{1,32})$/u.exec(before);
     return match?.[1] ?? '';
@@ -48,11 +83,11 @@
   });
 
   const mentions = $derived.by(() => {
-    if (!mention) return [];
+    if (!mention || !textTools) return [];
     const query = mention.query.toLowerCase();
     const project = store.project;
     const items = [
-      ...project.prompts.map((item) => ({ kind: 'prompt' as const, name: item.name, insert: `@${item.name}` })),
+      ...project.prompts.map((item) => ({ kind: 'file' as const, name: item.name, insert: `@${item.name}` })),
       ...project.attachments.map((item) => ({ kind: 'attachment' as const, name: item.name, insert: `@${item.name}` })),
       ...(project.files ?? []).map((file) => ({ kind: 'file' as const, name: file, insert: `@${file}` })),
     ];
@@ -71,24 +106,152 @@
     if (active && active.id !== currentId) {
       currentId = active.id;
       text = active.content;
+      lineHeights = Array.from(
+        { length: Math.max(1, active.content.split('\n').length) },
+        () => lineHeightPx,
+      );
       editor.reset(active.content);
       suggestion = null;
       mention = null;
       selection = { start: 0, end: 0, text: '' };
       caret = 0;
       wordHidden = false;
+      void tick().then(() => {
+        if (!element) return;
+        element.scrollTop = 0;
+        scrollTop = 0;
+        scheduleMeasure();
+      });
     }
   });
 
   onMount(() => {
     if (!element) return;
-    editor.register(element, (value) => {
+    const textarea = element;
+    editor.register(textarea, (value) => {
       text = value;
       store.setContent(value);
+      scheduleMeasure();
       scheduleSuggestion();
     });
-    return () => editor.unregister();
+
+    const observer = new ResizeObserver(() => scheduleMeasure());
+    observer.observe(textarea);
+    void document.fonts?.ready.then(() => scheduleMeasure());
+    scheduleMeasure();
+
+    return () => {
+      observer.disconnect();
+      if (measureFrame) cancelAnimationFrame(measureFrame);
+      editor.unregister();
+    };
   });
+
+  /** Altura de cada linha lógica, incluindo as que quebram em várias linhas. */
+  function measureLines() {
+    const el = element;
+    if (!el) return;
+    const style = getComputedStyle(el);
+    const padLeft = Number.parseFloat(style.paddingLeft) || 0;
+    const padRight = Number.parseFloat(style.paddingRight) || 0;
+    const width = Math.max(40, el.clientWidth - padLeft - padRight);
+
+    const mirror = document.createElement('div');
+    for (const prop of [
+      'fontFamily',
+      'fontSize',
+      'fontWeight',
+      'fontStyle',
+      'fontVariant',
+      'fontStretch',
+      'fontKerning',
+      'letterSpacing',
+      'lineHeight',
+      'textIndent',
+      'textRendering',
+      'textTransform',
+      'wordSpacing',
+      'tabSize',
+      'direction',
+    ] as const) {
+      mirror.style[prop] = style[prop];
+    }
+    mirror.style.position = 'absolute';
+    mirror.style.top = '0';
+    mirror.style.left = `${el.offsetLeft}px`;
+    mirror.style.width = `${width}px`;
+    mirror.style.boxSizing = 'content-box';
+    mirror.style.margin = '0';
+    mirror.style.padding = '0';
+    mirror.style.whiteSpace = 'pre-wrap';
+    mirror.style.overflowWrap = 'break-word';
+    mirror.style.wordBreak = 'normal';
+    mirror.style.visibility = 'hidden';
+    mirror.style.pointerEvents = 'none';
+
+    for (const line of text.split('\n')) {
+      const row = document.createElement('div');
+      row.textContent = line.length ? line : '\u200b';
+      mirror.appendChild(row);
+    }
+
+    const host = el.parentElement;
+    if (!host) return;
+    host.appendChild(mirror);
+    const heights = Array.from(mirror.children).map((row) => row.getBoundingClientRect().height);
+    mirror.remove();
+
+    const parsedLineHeight = Number.parseFloat(style.lineHeight);
+    if (Number.isFinite(parsedLineHeight) && parsedLineHeight > 0) lineHeightPx = parsedLineHeight;
+
+    const next = heights.map((height) => Math.max(1, Math.round(height * 100) / 100));
+    if (
+      next.length !== lineHeights.length ||
+      next.some((height, index) => Math.abs(height - (lineHeights[index] ?? 0)) > 0.4)
+    ) {
+      lineHeights = next;
+    }
+  }
+
+  function scheduleMeasure() {
+    if (measureFrame) cancelAnimationFrame(measureFrame);
+    measureFrame = requestAnimationFrame(() => {
+      measureFrame = 0;
+      measureLines();
+    });
+  }
+
+  function syncScroll(event: Event) {
+    scrollTop = (event.currentTarget as HTMLTextAreaElement).scrollTop;
+  }
+
+  function scrollEditorToLine(line: number) {
+    const el = element;
+    if (!el) return;
+    let top = 0;
+    for (let index = 0; index < Math.max(0, line - 1); index += 1) {
+      top += lineHeights[index] ?? lineHeightPx;
+    }
+    el.scrollTop = Math.max(0, top - el.clientHeight * 0.28);
+    scrollTop = el.scrollTop;
+  }
+
+  function jumpToOffset(offset: number, line: number) {
+    const el = element;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(offset, offset);
+    scrollEditorToLine(line);
+    syncSelection();
+  }
+
+  function jumpToLine(line: number) {
+    jumpToOffset(offsetAt(text, line, 1), line);
+  }
+
+  function jumpToIssue(issue: ValidationIssue) {
+    jumpToOffset(Math.min(issue.offset, text.length), issue.line);
+  }
 
   function syncSelection() {
     const el = element;
@@ -162,6 +325,10 @@
   }
 
   function updateMentions(value: string, caret: number) {
+    if (!textTools) {
+      mention = null;
+      return;
+    }
     const before = value.slice(0, caret);
     const match = /(?:^|\s)@([\p{L}\w.\- ]{0,28})$/u.exec(before);
     if (!match) {
@@ -212,12 +379,13 @@
 
   function scheduleSuggestion() {
     if (suggestTimer) clearTimeout(suggestTimer);
-    if (!ai.available || store.data.ai.when === 'manual') return;
+    if (!textTools || !ai.available || store.data.ai.when === 'manual') return;
     const delay = store.data.ai.when === 'typing' ? 700 : 1200;
     suggestTimer = setTimeout(() => void requestSuggestion(), delay);
   }
 
   async function requestSuggestion() {
+    if (!textTools) return;
     if (suggesting || !ai.available) {
       if (!ai.available) store.notify('Ligue a IA local nas configurações e inicie o Ollama.', 'error');
       return;
@@ -230,7 +398,7 @@
       const response = await aiGenerate({
         model: store.data.ai.model,
         system:
-          'Você continua prompts em Markdown em português do Brasil. Responda apenas com a continuação, sem repetir o texto enviado, sem cercas de código e sem explicações.',
+          'Você continua textos em português do Brasil no tom do autor. Responda apenas com a continuação, sem repetir o texto enviado, sem cercas de código e sem explicações.',
         prompt: `Continue o texto abaixo exatamente de onde ele para:\n\n${context}`,
         maxTokens: sizeTokens[store.data.ai.size],
         temperature: 0.45,
@@ -372,10 +540,69 @@
       <FileText size={13} strokeWidth={1.7} />
       Editor
     </span>
+
+    {#if prompt}
+      <span class="pane-file" title={prompt.name}>
+        <span class="pane-name">{stripFileExtension(prompt.name) || prompt.name}</span>
+        <FileKindBadge kind={kind} />
+      </span>
+
+      {#if info.structured}
+        <span class="syntax-state" data-ok={validation.ok}>
+          {#if validation.ok}
+            <CheckCircle2 size={12} strokeWidth={1.9} />
+            <span>Sintaxe válida</span>
+          {:else}
+            <AlertTriangle size={12} strokeWidth={1.9} />
+            <span>{issues.length} {issues.length === 1 ? 'erro' : 'erros'}</span>
+          {/if}
+        </span>
+      {/if}
+    {/if}
   </header>
 
   {#if prompt}
+    {#if info.structured && !validation.ok}
+      <div class="validation-bar" role="alert">
+        <span class="validation-label">
+          <AlertTriangle size={12} strokeWidth={1.9} />
+          Corrija para validar
+        </span>
+        <div class="validation-jumps">
+          {#each issues.slice(0, 2) as issue, index (index)}
+            <button type="button" onclick={() => jumpToIssue(issue)} title={issue.message}>
+              <span class="jump-place">linha {issue.line}{issue.column > 0 ? `:${issue.column}` : ''}</span>
+              <span class="jump-message">{issue.message}</span>
+            </button>
+          {/each}
+          {#if issues.length > 2}
+            <button type="button" class="jump-more" onclick={() => jumpToIssue(issues[2])}>
+              +{issues.length - 2} {issues.length - 2 === 1 ? 'erro' : 'erros'}
+            </button>
+          {/if}
+        </div>
+      </div>
+    {/if}
+
     <div class="editor-wrap">
+      <div class="gutter" style:width="{gutterWidth}px" aria-hidden="true">
+        <div class="gutter-inner" style:transform="translateY(-{scrollTop}px)">
+          {#each lineHeights as height, index (index)}
+            <button
+              type="button"
+              class="gutter-line"
+              tabindex="-1"
+              data-active={index + 1 === activeLine}
+              data-issue={issueByLine.has(index + 1)}
+              style:height="{height}px"
+              onclick={() => jumpToLine(index + 1)}
+            >
+              <span class="gutter-number" style:line-height="{lineHeightPx}px">{index + 1}</span>
+            </button>
+          {/each}
+        </div>
+      </div>
+
       <textarea
         bind:this={element}
         bind:value={text}
@@ -383,8 +610,8 @@
         spellcheck="false"
         autocapitalize="off"
         autocomplete="off"
-        aria-label="Conteúdo do prompt em Markdown"
-        placeholder="# Comece a escrever seu prompt&#10;&#10;Digite @ para referenciar um prompt ou anexo."
+        aria-label={`Conteúdo do arquivo ${prompt.name}`}
+        placeholder={placeholder}
         oninput={(event) => {
           const el = event.currentTarget;
           caret = el.selectionStart;
@@ -398,8 +625,11 @@
           store.setContent(el.value);
           updateMentions(el.value, el.selectionStart);
           editor.refresh();
+          scheduleMeasure();
           scheduleSuggestion();
+          scrollTop = el.scrollTop;
         }}
+        onscroll={syncScroll}
         onkeydown={onKeydown}
         onkeyup={syncSelection}
         onmouseup={syncSelection}
@@ -430,7 +660,7 @@
               aria-selected="false"
               onclick={() => insertMention(item.insert)}
             >
-              <span class="mention-kind">{item.kind === 'prompt' ? 'prompt' : item.kind === 'attachment' ? 'anexo' : 'arquivo'}</span>
+              <span class="mention-kind">{item.kind === 'attachment' ? 'anexo' : 'arquivo'}</span>
               <span class="mention-name">{item.name}</span>
             </button>
           {/each}
@@ -484,7 +714,7 @@
         </div>
       {/if}
 
-      {#if selection.text.trim() && !suggestion && !resultOpen}
+      {#if textTools && selection.text.trim() && !suggestion && !resultOpen}
         <div class="selection-tools" role="toolbar" aria-label="Revisar seleção com a IA local">
           <span class="selection-count">{selection.text.trim().split(/\s+/).length} palavras</span>
           <span class="selection-sep"></span>
@@ -500,9 +730,9 @@
   {:else}
     <div class="empty">
       <div class="empty-mark"><FileText size={22} strokeWidth={1.4} /></div>
-      <h2>Nenhum prompt aberto</h2>
-      <p>Escolha um prompt na lateral ou crie um novo para escrever.</p>
-      <Button variant="primary" onclick={() => (modals.createPrompt = true)}>Criar prompt</Button>
+      <h2>Nenhum arquivo aberto</h2>
+      <p>Escolha um arquivo na lateral ou crie um novo para começar a escrever.</p>
+      <Button variant="primary" onclick={() => (modals.createPrompt = true)}>Criar arquivo</Button>
     </div>
   {/if}
 </section>
@@ -542,11 +772,114 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    flex: none;
     font-size: 11.5px;
     font-weight: 500;
     color: var(--foreground);
   }
 
+  .pane-file {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--muted-foreground);
+    font-size: 11px;
+  }
+
+  .pane-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 22ch;
+  }
+
+  .syntax-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+
+  .syntax-state[data-ok='false'] {
+    color: var(--danger);
+  }
+
+  .validation-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+    min-height: 27px;
+    padding: 3px 10px;
+    border-bottom: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
+    background: var(--danger-soft);
+    color: var(--danger);
+    font-size: 10.5px;
+    overflow: hidden;
+  }
+
+  .validation-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+    font-weight: 500;
+  }
+
+  .validation-jumps {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .validation-jumps button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 3px 6px;
+    border-radius: 4px;
+    color: inherit;
+    font-size: 10.5px;
+    text-align: left;
+  }
+
+  .validation-jumps button:hover {
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+  }
+
+  .jump-place {
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    opacity: 0.85;
+  }
+
+  .jump-message {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 32ch;
+  }
+
+  .jump-more {
+    flex: none;
+    opacity: 0.9;
+  }
+
+  @media (max-width: 900px) {
+    .jump-message {
+      display: none;
+    }
+  }
 
   .editor-wrap {
     position: relative;
@@ -555,10 +888,60 @@
     display: flex;
   }
 
+  .gutter {
+    flex: none;
+    position: relative;
+    overflow: hidden;
+    background: var(--surface-2);
+    border-right: 1px solid var(--border);
+    user-select: none;
+  }
+
+  .gutter-inner {
+    padding: 22px 0 40px;
+    will-change: transform;
+  }
+
+  .gutter-line {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    width: 100%;
+    padding: 0 10px 0 4px;
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    text-align: right;
+  }
+
+  .gutter-line:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+
+  .gutter-line[data-active='true'] {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .gutter-line[data-issue='true'] {
+    color: var(--danger);
+  }
+
+  .gutter-line[data-issue='true'][data-active='true'] {
+    background: color-mix(in srgb, var(--danger) 11%, transparent);
+  }
+
+  .gutter-number {
+    display: block;
+  }
+
   .editor {
     flex: 1;
     width: 100%;
     height: 100%;
+    min-width: 0;
     min-height: 0;
     box-sizing: border-box;
     resize: none;
@@ -570,6 +953,7 @@
     font-family: var(--font-mono);
     font-size: 13px;
     line-height: 1.72;
+    overflow-wrap: break-word;
     tab-size: 2;
     caret-color: var(--accent);
   }

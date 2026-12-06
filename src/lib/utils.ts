@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { fileKind, fileKindInfo, hasSupportedExtension, stripFileExtension } from './formats';
 
 /** Junta classes condicionais e resolve conflitos do Tailwind. */
 export function cn(...inputs: ClassValue[]): string {
@@ -56,12 +57,16 @@ export function countWords(text: string): number {
   return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 
+/** Nome de download: mantém a extensão reconhecida e limpa o resto. */
 export function slugFileName(name: string): string {
-  const base = name
-    .replace(/\.md$/i, '')
+  const trimmed = name.trim();
+  const extension = hasSupportedExtension(trimmed)
+    ? trimmed.slice(trimmed.lastIndexOf('.') + 1).toLowerCase()
+    : fileKindInfo(fileKind(trimmed)).extension;
+  const base = stripFileExtension(trimmed)
     .replace(/[\\/:*?"<>|]+/g, '-')
     .trim();
-  return `${base || 'prompt'}.md`;
+  return `${base || 'arquivo'}.${extension}`;
 }
 
 export function isMac(): boolean {

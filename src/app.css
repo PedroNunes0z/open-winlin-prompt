@@ -286,6 +286,79 @@
     color: var(--muted-foreground);
   }
 
+  /* Etiqueta discreta do tipo de arquivo (MD, TXT, CSV…). */
+  .file-kind-badge {
+    display: inline-grid;
+    place-items: center;
+    min-width: 27px;
+    height: 16px;
+    padding: 0 4px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-family: var(--font-mono);
+    font-size: 8.5px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.04em;
+    flex: none;
+  }
+
+  .file-kind-badge[data-kind='md'] {
+    border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .file-kind-badge[data-kind='csv'] {
+    border-color: #b7d8d1;
+    background: #e2efeb;
+    color: #1c6a68;
+  }
+
+  .file-kind-badge[data-kind='json'] {
+    border-color: #dfc9a1;
+    background: #f2e6cf;
+    color: #8a5a12;
+  }
+
+  .file-kind-badge[data-kind='xml'] {
+    border-color: #d4c9ea;
+    background: #e6e0f2;
+    color: #5b4b8a;
+  }
+
+  .file-kind-badge[data-kind='yaml'] {
+    border-color: #e3c2d0;
+    background: #f2e0e8;
+    color: #8c3f63;
+  }
+
+  [data-theme='dark'] .file-kind-badge[data-kind='csv'] {
+    border-color: #2f4b47;
+    background: #1e3534;
+    color: #86d3cf;
+  }
+
+  [data-theme='dark'] .file-kind-badge[data-kind='json'] {
+    border-color: #4a3b24;
+    background: #362a19;
+    color: #e0b271;
+  }
+
+  [data-theme='dark'] .file-kind-badge[data-kind='xml'] {
+    border-color: #3a3155;
+    background: #2c2542;
+    color: #bfaae8;
+  }
+
+  [data-theme='dark'] .file-kind-badge[data-kind='yaml'] {
+    border-color: #4c2d3c;
+    background: #3a2230;
+    color: #e0a0bd;
+  }
+
   .app-grain {
     background-image: radial-gradient(var(--grain) 0.6px, transparent 0.6px);
     background-size: 4px 4px;

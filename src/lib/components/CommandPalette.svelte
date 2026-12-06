@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ArrowRight, FileText, KeyRound, Paperclip, Search } from '@lucide/svelte';
+  import { fileKind, fileKindInfo, stripFileExtension } from '$lib/formats';
   import { modals } from '$lib/modals.svelte';
   import { openExternal, saveTextAs } from '$lib/native';
   import { store } from '$lib/workspace.svelte';
@@ -8,7 +9,7 @@
     id: string;
     label: string;
     hint: string;
-    group: 'Ações' | 'Prompts' | 'Anexos' | 'Biblioteca';
+    group: 'Ações' | 'Arquivos' | 'Anexos' | 'Biblioteca';
     action: () => void;
   }
 
@@ -21,7 +22,7 @@
     const all: PaletteItem[] = [
       {
         id: 'action-prompt',
-        label: 'Novo prompt',
+        label: 'Novo arquivo',
         hint: 'Ctrl N',
         group: 'Ações',
         action: () => {
@@ -83,9 +84,9 @@
       },
       ...project.prompts.map((prompt) => ({
         id: `prompt-${prompt.id}`,
-        label: prompt.name.replace(/\.md$/i, ''),
-        hint: 'prompt',
-        group: 'Prompts' as const,
+        label: stripFileExtension(prompt.name) || prompt.name,
+        hint: fileKindInfo(fileKind(prompt.name)).short,
+        group: 'Arquivos' as const,
         action: () => {
           store.openPrompt(prompt.id);
           store.paletteOpen = false;
@@ -139,7 +140,7 @@
 
   const icons = {
     Ações: ArrowRight,
-    Prompts: FileText,
+    Arquivos: FileText,
     Anexos: Paperclip,
     Biblioteca: KeyRound,
   };
@@ -191,7 +192,7 @@
         <input
           bind:this={input}
           bind:value={query}
-          placeholder="Buscar prompts, anexos, biblioteca ou uma ação…"
+          placeholder="Buscar arquivos, anexos, biblioteca ou uma ação…"
           aria-label="Busca"
           onkeydown={onKeydown}
         />
@@ -326,7 +327,7 @@
     letter-spacing: 0.05em;
     text-transform: uppercase;
     opacity: 0.65;
-    width: 62px;
+    width: 68px;
     text-align: right;
   }
 

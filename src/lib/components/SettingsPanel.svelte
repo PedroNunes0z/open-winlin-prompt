@@ -132,7 +132,7 @@
     <label class="field-label" for="ai-model">Modelo</label>
     <input id="ai-model" class="field" bind:value={store.data.ai.model} onchange={() => store.save()} list="ai-models" />
     <datalist id="ai-models">
-      {#each ai.status?.models ?? [] as model (model)}
+      {#each [...new Set(ai.status?.models ?? [])] as model (model)}
         <option value={model}></option>
       {/each}
     </datalist>
@@ -166,7 +166,7 @@
 
   <section class="block">
     <h3>Backup</h3>
-    <p class="hint">Um único arquivo com prompts, anexos, quadro e notas.</p>
+    <p class="hint">Um único arquivo com seus textos, anexos, quadro e notas.</p>
     <div class="actions">
       <Button variant="primary" size="sm" onclick={exportBackup}>
         <Download size={13} strokeWidth={1.8} /> Salvar backup

@@ -5,9 +5,9 @@
 <h1 align="center">Open Winlin Prompt</h1>
 
 <p align="center">
-  Estúdio local de prompts em Markdown — prévia instantânea, biblioteca de APIs/IDEs/sites<br>
-  sugestões de escrita <b>100% offline</b> (Ollama), palavras frequentes e pastas por projeto,<br>
-  com interface Svelte 5 e núcleo em Rust.
+  Editor local de arquivos de texto — Markdown, TXT, CSV, JSON, XML e YAML<br>
+  com prévia por formato, validação, biblioteca de APIs/IDEs/sites e sugestões<br>
+  <b>100% offline</b> (Ollama), em uma interface Svelte 5 com núcleo em Rust.
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 
 ## Sobre
 
-O **Open Winlin Prompt** é um aplicativo de desktop para criar, organizar e revisar prompts em Markdown. Ele roda em **Tauri v2**: a interface é web (Svelte 5 + TypeScript) e o que precisa do sistema — gravar arquivos, abrir diálogos, chamar o Ollama — é feito em **Rust**, direto na máquina.
+O **Open Winlin Prompt** é um aplicativo de desktop para criar, organizar e revisar arquivos de texto. Cada arquivo pode ser `.md`, `.txt`, `.csv`, `.json`, `.xml` ou `.yaml`, e o editor adapta a visualização ao formato. Ele roda em **Tauri v2**: a interface é web (Svelte 5 + TypeScript) e o que precisa do sistema — gravar arquivos, abrir diálogos, chamar o Ollama — é feito em **Rust**, direto na máquina.
 
 A mesma interface também abre no navegador (`npm run dev`), sem empacotamento — útil para testar a interface sem compilar o aplicativo.
 
@@ -34,15 +34,16 @@ A mesma interface também abre no navegador (`npm run dev`), sem empacotamento �
 
 ## Recursos
 
-- **Editor Markdown** com prévia instantânea lado a lado (GFM, tabelas, listas de tarefas, realce de sintaxe e KaTeX);
-- **Barra de formatação** — negrito, itálico, títulos (H1–H3), código (inline e em bloco), link, lista e citação, com atalhos; o botão acende no formato em que o cursor está e clicar de novo desfaz;
-- **Projetos e prompts** — árvore por projeto, abas de trabalho, renomear, excluir e buscar;
+- **Arquivos de texto** — `.md`, `.txt`, `.csv`, `.json`, `.xml` e `.yaml`, com numeração de linhas e prévia lado a lado;
+- **Prévia por formato** — Markdown renderizado (GFM, tabelas, tarefas, realce e KaTeX); CSV com validação de colunas e tabela; JSON/XML/YAML com validação de sintaxe, realce e visão em árvore recolhível; TXT sem validação;
+- **Barra de formatação** — negrito, itálico, títulos (H1–H3), código (inline e em bloco), link, lista e citação nos arquivos Markdown, com atalhos; o botão acende no formato em que o cursor está e clicar de novo desfaz;
+- **Projetos e arquivos** — árvore por projeto, abas de trabalho, renomear, excluir e buscar;
 - **Anexos** — texto, imagem, PDF, áudio e vídeo (até 50 MB), visualizados em aba própria e referenciados por `@`;
 - **Biblioteca** — APIs (com provedor, URL, chave local e modelos), IDEs e sites, com escolha rápida do tipo no `+` da seção; os links abrem no navegador do sistema;
 - **Quadro de tarefas** — post-its arrastáveis entre *A fazer*, *Em andamento* e *Concluído*;
 - **Notas e lembretes** — folhas pautadas com cor de papel e data/hora de lembrete;
 - **Sugestões de palavras** — o editor aprende as palavras mais usadas em `word-frequency.json` e completa o que você está digitando; `Tab` aceita, `Esc` fecha;
-- **Arquivos por projeto** — no desktop, cada projeto ganha uma pasta em `projects/` com prompts e notas em Markdown, `projeto.json` e versões anteriores em `historico/`;
+- **Arquivos por projeto** — no desktop, cada projeto ganha uma pasta em `projects/` com os arquivos de texto, notas em Markdown, `projeto.json` e versões anteriores em `historico/`;
 - **IA local opcional** — sugestões de continuação (`Ctrl+Espaço`), além de *Reduzir*, *Aumentar* e *Corrigir gramática* sobre o texto selecionado;
 - **Temas claro e escuro** com seis cores de destaque, sem glassmorphism (funciona bem também em WebKitGTK/Wayland);
 - **Layout responsivo** — barra de título, de formatação e painéis se ajustam a janelas estreitas;
@@ -57,6 +58,7 @@ A mesma interface também abre no navegador (`npm run dev`), sem empacotamento �
 | Interface | Svelte 5 (runes) + TypeScript |
 | Estilo | Tailwind CSS v4 com tokens no padrão shadcn (CSS variables) e primitivas próprias em `src/lib/components/ui` |
 | Markdown | `marked`, `highlight.js`, `katex`, `dompurify` |
+| Formatos | `papaparse` (CSV), `fast-xml-parser` (XML), `js-yaml` (YAML), `jsonc-parser` (JSON) |
 | IA local | [Ollama](https://ollama.com/) — modelo padrão `qwen2.5-coder:1.5b` |
 
 ## Rodando no navegador (web)
@@ -93,16 +95,16 @@ O build produz `.msi`/`.exe` (NSIS) no Windows e `.deb`/`.AppImage` no Linux. Os
 
 | Atalho | Ação |
 | --- | --- |
-| `Ctrl+N` | Novo prompt |
+| `Ctrl+N` | Novo arquivo |
 | `Ctrl+Shift+N` | Novo projeto |
-| `Ctrl+K` | Buscar prompts, anexos, biblioteca e ações |
+| `Ctrl+K` | Buscar arquivos, anexos, biblioteca e ações |
 | `Ctrl+S` | Salvar o workspace agora |
 | `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` | Desfazer / refazer a edição |
-| `Ctrl+B` / `Ctrl+I` | Negrito / itálico |
-| `Ctrl+Shift+C` | Copiar o Markdown do prompt |
+| `Ctrl+B` / `Ctrl+I` | Negrito / itálico (Markdown) |
+| `Ctrl+Shift+C` | Copiar o conteúdo do arquivo |
 | `Ctrl+Espaço` | Pedir sugestão à IA local |
 | `Tab` / `Esc` | Aceitar / fechar sugestão de palavra ou IA |
-| `@` | Referenciar prompt ou anexo |
+| `@` | Referenciar arquivo ou anexo |
 
 - Selecione um trecho no editor para usar **Reduzir**, **Aumentar** ou **Corrigir gramática**.
 - **Configurações** (engrenagem) reúnem tema, cor de destaque, IA local e backup.
@@ -127,9 +129,9 @@ Na mesma pasta ficam `word-frequency.json` (palavras aprendidas) e `projects/`, 
 
 ```text
 projects/Meu-projeto-1a2b3c4d/
-├── prompts/*.md
+├── prompts/*.{md,txt,csv,json,xml,yaml}
 ├── notas/*.md
-├── historico/<prompt>-<id>/<data>.md
+├── historico/<arquivo>-<id>/<data>.<ext>
 ├── projeto.json
 └── LEIA-ME.txt
 ```
@@ -150,6 +152,8 @@ open-winlin-prompt/
 │       ├── wordbook.svelte.ts      # palavras frequentes e sugestões
 │       ├── native.ts               # ponte Tauri ↔ navegador
 │       ├── markdown.ts             # GFM, realce, KaTeX e sanitização
+│       ├── formats.ts              # tipos de arquivo, validação e parsers
+│       ├── highlight.ts            # instância compartilhada do highlight.js
 │       ├── normalize.ts            # importa backups novos e antigos
 │       ├── editor.svelte.ts        # comandos de formatação
 │       ├── ai-state.svelte.ts      # status do Ollama

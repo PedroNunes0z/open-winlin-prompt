@@ -3,6 +3,7 @@
   import { X } from '@lucide/svelte';
   import { ai } from '$lib/ai-state.svelte';
   import { editor } from '$lib/editor.svelte';
+  import { fileKind } from '$lib/formats';
   import { modals } from '$lib/modals.svelte';
   import { isTauri, openTextFile, saveTextAs } from '$lib/native';
   import { store } from '$lib/workspace.svelte';
@@ -55,10 +56,14 @@
     if (file) await store.importJson(await file.text());
   }
 
-  async function copyPrompt() {
+  async function copyContent() {
+    const prompt = store.prompt;
+    if (!prompt) return;
+    const kind = fileKind(prompt.name);
+    const value = kind === 'md' || kind === 'txt' ? store.resolveMentions(prompt.content) : prompt.content;
     try {
-      await navigator.clipboard.writeText(store.resolveMentions(store.prompt?.content ?? ''));
-      store.notify('Markdown copiado.');
+      await navigator.clipboard.writeText(value);
+      store.notify('Conteúdo copiado.');
     } catch {
       store.notify('Não foi possível copiar.', 'error');
     }
@@ -97,15 +102,16 @@
       }
       if (mod && event.shiftKey && key === 'c') {
         event.preventDefault();
-        void copyPrompt();
+        void copyContent();
         return;
       }
-      if (mod && key === 'b') {
+      const formatable = store.prompt ? fileKind(store.prompt.name) === 'md' : false;
+      if (mod && key === 'b' && formatable) {
         event.preventDefault();
         editor.format('bold');
         return;
       }
-      if (mod && key === 'i') {
+      if (mod && key === 'i' && formatable) {
         event.preventDefault();
         editor.format('italic');
         return;

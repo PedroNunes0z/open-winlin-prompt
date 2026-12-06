@@ -16,13 +16,13 @@ Escreva aqui à esquerda e acompanhe a prova à direita. A prévia é instantân
 - [x] Prévia fiel, linha por linha
 - [x] Realce de sintaxe nos blocos de código
 - [x] Tabelas, listas e citações
-- [ ] Digite \`@\` para referenciar um prompt ou anexo
+- [ ] Digite \`@\` para referenciar um arquivo ou anexo
 
 ### Tabela de atalhos
 
 | Ação | Atalho |
 | --- | --- |
-| Novo prompt | \`Ctrl+N\` |
+| Novo arquivo | \`Ctrl+N\` |
 | Salvar | \`Ctrl+S\` |
 | Buscar | \`Ctrl+K\` |
 | Sugestão da IA | \`Ctrl+Espaço\` |
@@ -77,7 +77,7 @@ function seedProject(): Project {
   };
   const note: Note = {
     id: uid('note'),
-    text: 'Ideias para a próxima semana\n\n- Organizar os prompts por cliente\n- Testar o modelo com textos longos\n- Exportar o workspace como backup',
+    text: 'Ideias para a próxima semana\n\n- Organizar os arquivos por cliente\n- Testar o modelo com textos longos\n- Exportar o workspace como backup',
     paper: 'cream',
     remindAt: '',
     createdAt: nowIso(),
@@ -100,7 +100,7 @@ function seedProject(): Project {
         size: 138,
         binary: false,
         data:
-          'Contexto de exemplo: este projeto reúne prompts reutilizáveis, com anexos e referências, em um único espaço rápido e organizado.',
+          'Contexto de exemplo: este projeto reúne arquivos de texto reutilizáveis, com anexos e referências, em um único espaço rápido e organizado.',
         createdAt: nowIso(),
       },
     ],
@@ -137,7 +137,7 @@ function seedProject(): Project {
     tasks: [
       {
         id: uid('task'),
-        title: 'Revisar o prompt do cliente',
+        title: 'Revisar o texto do cliente',
         detail: 'Conferir tom de voz e remover repetições.',
         color: 'yellow',
         columnId: 'col_todo',

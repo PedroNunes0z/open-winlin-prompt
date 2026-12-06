@@ -77,7 +77,9 @@
               }}
             >
               <span class="menu-row__name">{project.name}</span>
-              <span class="menu-row__meta">{project.prompts.length} prompts</span>
+              <span class="menu-row__meta">
+                {project.prompts.length} {project.prompts.length === 1 ? 'arquivo' : 'arquivos'}
+              </span>
               {#if project.id === store.data.activeProjectId}
                 <span class="menu-dot" aria-hidden="true"></span>
               {/if}
@@ -101,11 +103,11 @@
     <button
       type="button"
       class="search-trigger"
-      aria-label="Buscar prompts, anexos e biblioteca"
+      aria-label="Buscar arquivos, anexos e biblioteca"
       onclick={() => (store.paletteOpen = true)}
     >
       <Search size={13} strokeWidth={1.8} />
-      <span>Buscar prompts, anexos e biblioteca</span>
+      <span>Buscar arquivos, anexos e biblioteca</span>
       <kbd>Ctrl K</kbd>
     </button>
   </div>

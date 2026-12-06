@@ -63,7 +63,7 @@
     <div class="form">
       <div>
         <label class="label" for="task-title">Tarefa</label>
-        <input id="task-title" class="field" bind:value={title} placeholder="ex.: Revisar o prompt do cliente" />
+        <input id="task-title" class="field" bind:value={title} placeholder="ex.: Revisar o texto do cliente" />
       </div>
       <div>
         <label class="label" for="task-detail">Detalhes</label>

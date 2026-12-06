@@ -1,3 +1,12 @@
+import {
+  ensureFileName,
+  extensionOf,
+  fileKind,
+  hasSupportedExtension,
+  starterFor,
+  stripFileExtension,
+  type FileKind,
+} from './formats';
 import { normalizeWorkspace } from './normalize';
 import { createSeedWorkspace } from './seed';
 import type {
@@ -350,12 +359,12 @@ class WorkspaceStore {
 
   /* ---------------- prompts ---------------- */
 
-  createPrompt(name = 'Novo prompt.md'): void {
-    const fileName = /\.md$/i.test(name.trim()) ? name.trim() : `${name.trim() || 'Novo prompt'}.md`;
+  createPrompt(name = '', kind: FileKind = 'md'): void {
+    const fileName = ensureFileName(name, kind);
     const prompt: Prompt = {
       id: uid('doc'),
       name: fileName,
-      content: '# Novo prompt\n\nEscreva o contexto, a tarefa e o formato esperado da resposta.\n',
+      content: starterFor(fileKind(fileName)),
       createdAt: nowIso(),
       updatedAt: nowIso(),
     };
@@ -390,7 +399,13 @@ class WorkspaceStore {
   renamePrompt(id: string, name: string): void {
     const prompt = this.project.prompts.find((item) => item.id === id);
     if (!prompt) return;
-    prompt.name = /\.md$/i.test(name.trim()) ? name.trim() : `${name.trim() || prompt.name}.md`;
+    const base = name.trim();
+    if (!base) return;
+    const extension = extensionOf(prompt.name) || 'md';
+    const next = hasSupportedExtension(base)
+      ? base
+      : `${stripFileExtension(base)}.${extension}`;
+    prompt.name = ensureFileName(next, fileKind(next));
     prompt.updatedAt = nowIso();
     this.save();
   }
