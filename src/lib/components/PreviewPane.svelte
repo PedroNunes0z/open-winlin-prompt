@@ -1,6 +1,16 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
-  import { AlertTriangle, Check, Code, Copy, Eye, ListTree, Table2 } from '@lucide/svelte';
+  import { onDestroy, tick } from 'svelte';
+  import {
+    AlertTriangle,
+    Check,
+    Code,
+    Copy,
+    Eye,
+    FileDown,
+    ListTree,
+    Printer,
+    Table2,
+  } from '@lucide/svelte';
   import {
     fileKind,
     fileKindInfo,
@@ -11,12 +21,16 @@
     validateFile,
     type FileKind,
   } from '$lib/formats';
-  import { renderMarkdown } from '$lib/markdown';
+  import { buildMarkdownHtml, printMarkdownPdf } from '$lib/export';
+  import { extractMarkdownHeadings, renderMarkdown, type MarkdownHeading } from '$lib/markdown';
+  import { editor } from '$lib/editor.svelte';
+  import { saveTextAs } from '$lib/native';
   import { store } from '$lib/workspace.svelte';
   import FileKindBadge from './FileKindBadge.svelte';
   import CodeView from './preview/CodeView.svelte';
   import CsvTable from './preview/CsvTable.svelte';
   import JsonTree from './preview/JsonTree.svelte';
+  import StructuredTools from './preview/StructuredTools.svelte';
   import XmlTree from './preview/XmlTree.svelte';
 
   type ViewMode = 'visual' | 'code';
@@ -31,6 +45,10 @@
   let copied = $state(false);
   let lastPromptId = $state('');
   let timer: ReturnType<typeof setTimeout> | null = null;
+
+  let docEl = $state<HTMLDivElement | null>(null);
+  let outlineOpen = $state(true);
+  let exporting = $state(false);
 
   const prompt = $derived(store.prompt);
   const content = $derived(store.prompt?.content ?? '');
@@ -47,6 +65,7 @@
   const validation = $derived(info.structured ? validateFile(kind, content) : { ok: true, issues: [] });
   const issues = $derived(validation.issues);
   const html = $derived(kind === 'md' ? renderMarkdown(content, refs) : '');
+  const headings = $derived<MarkdownHeading[]>(kind === 'md' ? extractMarkdownHeadings(content) : []);
 
   const parsed = $derived.by<ParsedDocument>(() => {
     if (!info.structured || !validation.ok) return {};
@@ -93,6 +112,12 @@
     timer = setTimeout(() => (copied = false), 1600);
   }
 
+  /** Edições da prévia sincronizam o editor sem puxar o foco para o textarea. */
+  function applyContent(next: string): void {
+    editor.setValueQuiet(next);
+    store.setContent(next);
+  }
+
   async function copyContent(): Promise<void> {
     if (!prompt) return;
     const value = kind === 'md' || kind === 'txt' ? store.resolveMentions(prompt.content) : prompt.content;
@@ -105,6 +130,13 @@
   }
 
   async function onClick(event: MouseEvent) {
+    const box = (event.target as HTMLElement).closest<HTMLInputElement>(
+      'input[type="checkbox"][data-task-line]',
+    );
+    if (box) {
+      onMarkdownClick(event);
+      return;
+    }
     const trigger = (event.target as HTMLElement).closest('[data-copy-code]');
     if (!trigger) return;
     const code = trigger.closest('.code-block')?.querySelector('code')?.textContent ?? '';
@@ -124,6 +156,100 @@
   const issueSummary = $derived(
     `${issues.length} ${issues.length === 1 ? 'erro de sintaxe' : 'erros de sintaxe'}`,
   );
+  const showOutline = $derived(kind === 'md' && headings.length > 1);
+  const structuredKind = $derived(kind === 'json' || kind === 'yaml' || kind === 'xml');
+
+  /** Mermaid troca o texto do bloco pelo SVG; roda depois de cada render. */
+  async function drawMermaid(): Promise<void> {
+    const element = docEl;
+    if (!element) return;
+    const blocks = [...element.querySelectorAll<HTMLElement>('[data-mermaid="true"]')];
+    if (blocks.length === 0) return;
+    try {
+      const { default: mermaid } = await import('mermaid');
+      const dark = document.documentElement.dataset.theme === 'dark';
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        theme: dark ? 'dark' : 'neutral',
+        fontFamily: 'IBM Plex Sans, system-ui, sans-serif',
+      });
+      for (const [index, block] of blocks.entries()) {
+        const code = block.dataset.source ?? block.textContent ?? '';
+        block.dataset.source = code;
+        try {
+          const { svg } = await mermaid.render(`mermaid-${Date.now()}-${index}`, code);
+          block.innerHTML = svg;
+          block.dataset.rendered = 'true';
+        } catch (error) {
+          block.dataset.error = 'true';
+          block.textContent = `Diagrama inválido: ${error instanceof Error ? error.message : String(error)}`;
+        }
+      }
+    } catch {
+      // Sem Mermaid disponível, o bloco continua como texto do diagrama.
+    }
+  }
+
+  /** Clicar na caixa grava [x]/[ ] na linha certa do arquivo. */
+  function onMarkdownClick(event: MouseEvent): void {
+    const box = (event.target as HTMLElement).closest<HTMLInputElement>('input[type="checkbox"][data-task-line]');
+    if (!box) return;
+    const line = Number.parseInt(box.dataset.taskLine ?? '', 10);
+    if (!Number.isFinite(line)) return;
+    event.preventDefault();
+    const lines = content.replace(/\r\n?/g, '\n').split('\n');
+    const source = lines[line];
+    if (source === undefined) return;
+    const next = source.replace(/^(\s*(?:[-*+]|\d{1,9}[.)])\s+\[)([ xX])(\])/, (_all, head, mark, tail) =>
+      `${head}${mark.toLowerCase() === 'x' ? ' ' : 'x'}${tail}`,
+    );
+    if (next === source) return;
+    lines[line] = next;
+    applyContent(lines.join('\n'));
+    void tick().then(() => drawMermaid());
+  }
+
+  function jumpToHeading(heading: MarkdownHeading): void {
+    const target = docEl?.querySelector<HTMLElement>(`[id="${CSS.escape(heading.id)}"]`);
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function liveExport(): string {
+    return docEl?.innerHTML ?? html;
+  }
+
+  async function exportHtml(): Promise<void> {
+    if (!prompt) return;
+    exporting = true;
+    try {
+      const document_ = buildMarkdownHtml({
+        title,
+        bodyHtml: liveExport(),
+        source: prompt.content,
+      });
+      await saveTextAs(document_, `${title || 'documento'}.html`);
+    } finally {
+      exporting = false;
+    }
+  }
+
+  async function exportPdf(): Promise<void> {
+    if (!prompt) return;
+    exporting = true;
+    try {
+      await printMarkdownPdf(title || 'Documento', liveExport());
+    } finally {
+      exporting = false;
+    }
+  }
+
+  $effect(() => {
+    // O HTML muda a cada edição; o Mermaid desenha depois da atualização do DOM.
+    void html;
+    if (kind !== 'md') return;
+    void tick().then(() => drawMermaid());
+  });
 </script>
 
 <section class="pane">
@@ -168,6 +294,42 @@
           </div>
         {/if}
 
+        {#if showOutline}
+          <button
+            type="button"
+            class="copy-all"
+            aria-pressed={outlineOpen}
+            title={outlineOpen ? 'Ocultar sumário' : 'Mostrar sumário'}
+            aria-label={outlineOpen ? 'Ocultar sumário' : 'Mostrar sumário'}
+            onclick={() => (outlineOpen = !outlineOpen)}
+          >
+            <ListTree size={13} strokeWidth={1.8} />
+          </button>
+        {/if}
+
+        {#if kind === 'md'}
+          <button
+            type="button"
+            class="copy-all"
+            title="Exportar como HTML"
+            aria-label="Exportar como HTML"
+            disabled={exporting}
+            onclick={() => void exportHtml()}
+          >
+            <FileDown size={13} strokeWidth={1.8} />
+          </button>
+          <button
+            type="button"
+            class="copy-all"
+            title="Imprimir ou salvar como PDF"
+            aria-label="Imprimir ou salvar como PDF"
+            disabled={exporting}
+            onclick={() => void exportPdf()}
+          >
+            <Printer size={13} strokeWidth={1.8} />
+          </button>
+        {/if}
+
         <button
           type="button"
           class="copy-all"
@@ -186,7 +348,11 @@
   </header>
 
   {#if prompt}
-    <div class="preview-body">
+    {#if structuredKind && mode === 'visual'}
+      <StructuredTools text={content} {kind} onchange={applyContent} />
+    {/if}
+
+    <div class="preview-body" data-markdown={kind === 'md'}>
       {#if info.structured && !validation.ok}
         <div class="validation-strip" role="status" aria-live="polite">
           <div class="validation-head">
@@ -210,9 +376,25 @@
       {/if}
 
       {#if kind === 'md'}
-        <div class="reading" use:copyCodes>
-          <div class="doc">
-            {@html html}
+        <div class="markdown-layout" data-outline={showOutline && outlineOpen}>
+          {#if showOutline && outlineOpen}
+            <nav class="outline" aria-label="Sumário do documento">
+              <p class="outline-label">Sumário</p>
+              <ul>
+                {#each headings as heading (heading.id)}
+                  <li data-level={Math.min(heading.level, 4)}>
+                    <button type="button" onclick={() => jumpToHeading(heading)} title={heading.text}>
+                      {heading.text}
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            </nav>
+          {/if}
+          <div class="reading" use:copyCodes>
+            <div class="doc" bind:this={docEl}>
+              {@html html}
+            </div>
           </div>
         </div>
       {:else if kind === 'txt'}
@@ -230,7 +412,7 @@
           <CodeView code={content} language={info.language} />
         </div>
       {:else if kind === 'csv'}
-        <CsvTable text={content} />
+        <CsvTable text={content} name={prompt.name} onchange={applyContent} />
       {:else if kind === 'json' || kind === 'yaml'}
         {#if validation.ok}
           {#if kind === 'yaml' && parsed.value === undefined && !content.trim()}
@@ -382,6 +564,112 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    container-type: inline-size;
+  }
+
+  .markdown-layout {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    overflow: hidden;
+  }
+
+  .outline {
+    flex: none;
+    width: 160px;
+    overflow-y: auto;
+    padding: 18px 6px 32px 10px;
+    border-right: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+  }
+
+  .outline-label {
+    margin: 0 0 6px 5px;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+
+  .outline ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .outline button {
+    display: block;
+    width: 100%;
+    padding: 3px 6px;
+    border-radius: 4px;
+    text-align: left;
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--muted-foreground);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .outline button:hover {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .outline li[data-level='2'] button {
+    padding-left: 14px;
+    font-size: 10.5px;
+  }
+
+  .outline li[data-level='3'] button,
+  .outline li[data-level='4'] button {
+    padding-left: 24px;
+    font-size: 10px;
+    opacity: 0.85;
+  }
+
+  .markdown-layout .reading {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .doc :global(.mermaid) {
+    display: flex;
+    justify-content: center;
+    margin: 1em 0;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    overflow-x: auto;
+  }
+
+  .doc :global(.mermaid[data-error='true']) {
+    justify-content: flex-start;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--danger);
+    white-space: pre-wrap;
+  }
+
+  .doc :global(.mermaid svg) {
+    max-width: 100%;
+    height: auto;
+  }
+
+  .doc :global(li.task-list-item input[type='checkbox']) {
+    cursor: pointer;
+  }
+
+  /* A prévia ocupa metade da janela por padrão; o sumário só sai em telas bem estreitas. */
+  @container (max-width: 460px) {
+    .outline {
+      display: none;
+    }
   }
 
   .reading {

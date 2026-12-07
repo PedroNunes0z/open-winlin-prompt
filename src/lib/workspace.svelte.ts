@@ -22,7 +22,7 @@ import type {
   Workspace,
   WorkspaceView,
 } from './types';
-import { isTextFileName, joinPath, nowIso, uid } from './utils';
+import { isTextFileName, joinPath, mimeFromName, nowIso, uid } from './utils';
 import * as native from './native';
 import { wordbook } from './wordbook.svelte';
 
@@ -37,6 +37,13 @@ export interface Toast {
 }
 
 function isTextLike(file: File): boolean {
+  if (
+    file.type.startsWith('image/') ||
+    file.type.startsWith('audio/') ||
+    file.type.startsWith('video/')
+  ) {
+    return false;
+  }
   if (file.type.startsWith('text/')) return true;
   if (/json|javascript|xml|csv|markdown|yaml|x-sh/.test(file.type)) return true;
   return isTextFileName(file.name);
@@ -440,7 +447,10 @@ class WorkspaceStore {
         const attachment: Attachment = {
           id: uid('att'),
           name: file.name,
-          mime: file.type || 'application/octet-stream',
+          mime:
+            file.type ||
+            mimeFromName(file.name) ||
+            (binary ? 'application/octet-stream' : 'text/plain'),
           size: file.size,
           binary,
           data: binary ? await readAsBase64(file) : await file.text(),
@@ -468,7 +478,9 @@ class WorkspaceStore {
       this.project.attachments.unshift({
         id: uid('att'),
         name: file.name,
-        mime: file.binary ? 'application/octet-stream' : 'text/plain',
+        mime: file.binary
+          ? mimeFromName(file.name) || 'application/octet-stream'
+          : 'text/plain',
         size: file.size,
         binary: file.binary,
         data: file.data,

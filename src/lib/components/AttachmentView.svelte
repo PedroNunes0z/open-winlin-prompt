@@ -1,14 +1,114 @@
 <script lang="ts">
-  import { Download, FileText } from '@lucide/svelte';
-  import { saveTextAs } from '$lib/native';
+  import { Download, ExternalLink, FileText } from '@lucide/svelte';
+  import { openPath, saveTextAs } from '$lib/native';
   import { store } from '$lib/workspace.svelte';
-  import { formatBytes } from '$lib/utils';
+  import { formatBytes, mimeFromName } from '$lib/utils';
   import Button from './ui/Button.svelte';
+  import DocxPreview from './preview/DocxPreview.svelte';
+  import EpubPreview from './preview/EpubPreview.svelte';
+  import PdfPreview from './preview/PdfPreview.svelte';
+  import XlsxPreview from './preview/XlsxPreview.svelte';
+  import ZipPreview from './preview/ZipPreview.svelte';
 
   const attachment = $derived(store.activeAttachment);
+
+  const extension = $derived(attachment?.name.split('.').pop()?.toLowerCase() ?? '');
+
+  // O MIME guardado pode ser genérico (anexos antigos ou vindos do disco),
+  // então a extensão do nome é usada como segunda opinião.
+  const mime = $derived.by(() => {
+    const item = attachment;
+    if (!item) return '';
+    const stored = item.mime?.trim().toLowerCase() ?? '';
+    if (stored && stored !== 'application/octet-stream') return stored;
+    return mimeFromName(item.name) || stored || (item.binary ? 'application/octet-stream' : 'text/plain');
+  });
+
+  const office = $derived.by(() => {
+    if (extension === 'docx') return 'docx';
+    if (extension === 'xlsx' || extension === 'xls') return 'xlsx';
+    if (extension === 'epub') return 'epub';
+    if (extension === 'zip') return 'zip';
+    return '';
+  });
+
+  // O cabeçalho mostra o tipo em português, não o MIME cru.
+  const kindLabel = $derived.by(() => {
+    if (office === 'docx') return 'Documento do Word';
+    if (office === 'xlsx') return 'Planilha do Excel';
+    if (office === 'epub') return 'Livro digital (EPUB)';
+    if (office === 'zip') return 'Arquivo compactado (ZIP)';
+    if (mime === 'application/pdf') return 'Documento PDF';
+    if (mime.startsWith('image/')) return `Imagem ${extension.toUpperCase() || ''}`.trim();
+    if (mime.startsWith('video/')) return `Vídeo ${extension.toUpperCase() || ''}`.trim();
+    if (mime.startsWith('audio/')) return `Áudio ${extension.toUpperCase() || ''}`.trim();
+    return `Arquivo ${extension.toUpperCase() || ''}`.trim();
+  });
+
+  let dropActive = $state(false);
+
+  function onDragOver(event: DragEvent) {
+    if (!Array.from(event.dataTransfer?.types ?? []).includes('Files')) return;
+    event.preventDefault();
+    dropActive = true;
+  }
+
+  function onDragLeave() {
+    dropActive = false;
+  }
+
+  async function onDrop(event: DragEvent) {
+    event.preventDefault();
+    dropActive = false;
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    if (!files.length) return;
+    await store.addAttachments(files);
+    const latest = store.project.attachments[0];
+    if (latest) store.openAttachment(latest.id);
+  }
+
   const dataUrl = $derived(
-    attachment?.binary && attachment ? `data:${attachment.mime};base64,${attachment.data}` : '',
+    attachment?.binary && attachment ? `data:${mime};base64,${attachment.data}` : '',
   );
+
+  let objectUrl = $state('');
+
+  function base64ToBuffer(base64: string): ArrayBuffer {
+    const binary = atob(base64);
+    const buffer = new ArrayBuffer(binary.length);
+    const bytes = new Uint8Array(buffer);
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    return buffer;
+  }
+
+  // Blob em vez de data URL: o visualizador de PDF do Chromium e os
+  // controles de mídia funcionam melhor com um endereço de objeto.
+  $effect(() => {
+    const item = attachment;
+    const type = mime;
+
+    // SVG antigo pode ter sido guardado como texto; ainda dá para desenhar.
+    const svgText = !item?.binary && type === 'image/svg+xml';
+
+    if (!item?.data || (!item.binary && !svgText)) {
+      objectUrl = '';
+      return;
+    }
+
+    const blob = item.binary
+      ? new Blob([base64ToBuffer(item.data)], { type: type || 'application/octet-stream' })
+      : new Blob([item.data], { type });
+
+    const url = URL.createObjectURL(blob);
+    objectUrl = url;
+
+    return () => {
+      URL.revokeObjectURL(url);
+      if (objectUrl === url) objectUrl = '';
+    };
+  });
 
   async function download() {
     if (!attachment) return;
@@ -17,9 +117,13 @@
       return;
     }
     const link = document.createElement('a');
-    link.href = dataUrl;
+    link.href = objectUrl || dataUrl;
     link.download = attachment.name;
     link.click();
+  }
+
+  async function openInSystem() {
+    if (attachment?.path) await openPath(attachment.path);
   }
 </script>
 
@@ -27,36 +131,64 @@
   {#if attachment}
     <header class="view-head">
       <div class="titles">
-        <span class="kind">{attachment.mime || 'arquivo'}</span>
+        <span class="kind">{kindLabel}</span>
         <h2>{attachment.name}</h2>
         <p>{formatBytes(attachment.size)} · anexo do projeto</p>
       </div>
-      <Button size="sm" variant="outline" onclick={download}>
-        <Download size={13} strokeWidth={1.8} /> Baixar
-      </Button>
+      <div class="actions">
+        {#if attachment.binary && attachment.path}
+          <Button size="sm" variant="outline" onclick={openInSystem}>
+            <ExternalLink size={13} strokeWidth={1.8} /> Abrir no sistema
+          </Button>
+        {/if}
+        <Button size="sm" variant="outline" onclick={download}>
+          <Download size={13} strokeWidth={1.8} /> Baixar
+        </Button>
+      </div>
     </header>
 
-    <div class="body">
-      {#if attachment.mime.startsWith('image/')}
-        <img class="preview-image" src={dataUrl} alt={attachment.name} />
-      {:else if attachment.mime.startsWith('video/')}
-        <video class="preview-media" src={dataUrl} controls>
+    <div
+      class="body"
+      role="region"
+      aria-label="Prévia do anexo"
+      data-drop={dropActive}
+      ondragover={onDragOver}
+      ondragleave={onDragLeave}
+      ondrop={onDrop}
+    >
+      {#if dropActive}
+        <div class="drop-overlay" aria-hidden="true">Solte para anexar ao projeto</div>
+      {/if}
+      {#if office === 'docx' && attachment.binary}
+        <DocxPreview data={attachment.data} name={attachment.name} />
+      {:else if office === 'xlsx' && attachment.binary}
+        <XlsxPreview data={attachment.data} name={attachment.name} />
+      {:else if office === 'epub' && attachment.binary}
+        <EpubPreview data={attachment.data} name={attachment.name} />
+      {:else if office === 'zip' && attachment.binary}
+        <ZipPreview data={attachment.data} name={attachment.name} />
+      {:else if mime.startsWith('image/') && objectUrl}
+        <img class="preview-image" src={objectUrl} alt={attachment.name} />
+      {:else if attachment.binary && mime.startsWith('video/') && objectUrl}
+        <video class="preview-media" src={objectUrl} controls>
           <track kind="captions" label="Legendas do arquivo" />
         </video>
-      {:else if attachment.mime.startsWith('audio/')}
+      {:else if attachment.binary && mime.startsWith('audio/') && objectUrl}
         <div class="audio-card">
           <FileText size={18} strokeWidth={1.5} />
-          <audio src={dataUrl} controls></audio>
+          <audio src={objectUrl} controls></audio>
         </div>
-      {:else if attachment.mime === 'application/pdf'}
-        <div class="pdf-card">
-          <p>Este anexo é um PDF. Baixe para abrir no leitor do sistema.</p>
-          <Button variant="outline" size="sm" onclick={download}>Baixar PDF</Button>
-        </div>
+      {:else if attachment.binary && mime === 'application/pdf'}
+        <PdfPreview data={attachment.data} name={attachment.name} />
       {:else if attachment.binary}
         <div class="pdf-card">
           <p>Pré-visualização não disponível para este formato. Baixe para abrir no sistema.</p>
-          <Button variant="outline" size="sm" onclick={download}>Baixar arquivo</Button>
+          <div class="pdf-actions">
+            <Button variant="outline" size="sm" onclick={download}>Baixar arquivo</Button>
+            {#if attachment.path}
+              <Button variant="outline" size="sm" onclick={openInSystem}>Abrir no sistema</Button>
+            {/if}
+          </div>
         </div>
       {:else}
         <pre class="text-preview">{attachment.data}</pre>
@@ -83,6 +215,13 @@
     gap: 16px;
     padding: 16px 24px 14px;
     border-bottom: 1px solid var(--border);
+    flex: none;
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     flex: none;
   }
 
@@ -114,6 +253,27 @@
     overflow: auto;
     padding: 20px 24px 32px;
     background: var(--background);
+    position: relative;
+  }
+
+  .body[data-drop='true'] {
+    outline: 2px dashed var(--accent);
+    outline-offset: -10px;
+  }
+
+  .drop-overlay {
+    position: absolute;
+    inset: 10px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--background) 82%, transparent);
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    pointer-events: none;
+    z-index: 6;
   }
 
   .preview-image,
@@ -141,10 +301,21 @@
     max-width: 620px;
   }
 
+  .audio-card audio {
+    flex: 1;
+    min-width: 220px;
+  }
+
   .pdf-card {
     flex-direction: column;
     align-items: flex-start;
     gap: 10px;
+  }
+
+  .pdf-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .pdf-card p {

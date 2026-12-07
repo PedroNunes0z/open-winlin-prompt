@@ -1,6 +1,15 @@
 <script lang="ts">
   import { tick, onMount } from 'svelte';
-  import { AlertTriangle, CheckCircle2, FileText, Sparkles } from '@lucide/svelte';
+  import {
+    AlertTriangle,
+    CheckCircle2,
+    ChevronDown,
+    ChevronUp,
+    FileText,
+    Search,
+    Sparkles,
+    X,
+  } from '@lucide/svelte';
   import { ai } from '$lib/ai-state.svelte';
   import { editor } from '$lib/editor.svelte';
   import {
@@ -42,6 +51,18 @@
   let lineHeightPx = $state(22);
   let measureFrame = 0;
 
+  let findOpen = $state(false);
+  let findReplace = $state(false);
+  let findQuery = $state('');
+  let replaceQuery = $state('');
+  let matchCase = $state(false);
+  let findIndex = $state(0);
+  let findInput = $state<HTMLInputElement | null>(null);
+  let replaceInput = $state<HTMLInputElement | null>(null);
+  let gotoOpen = $state(false);
+  let gotoValue = $state('');
+  let gotoInput = $state<HTMLInputElement | null>(null);
+
   const prompt = $derived(store.prompt);
   const kind = $derived<FileKind>(prompt ? fileKind(prompt.name) : 'txt');
   const info = $derived(fileKindInfo(kind));
@@ -51,6 +72,23 @@
   const lineCount = $derived(Math.max(1, text.split('\n').length));
   const activeLine = $derived(text.slice(0, Math.min(caret, text.length)).split('\n').length);
   const gutterWidth = $derived(Math.max(38, 18 + String(lineCount).length * 7));
+  const matches = $derived.by(() => {
+    if (!findQuery) return [] as number[];
+    const source = matchCase ? text : text.toLowerCase();
+    const needle = matchCase ? findQuery : findQuery.toLowerCase();
+    if (!needle) return [] as number[];
+    const found: number[] = [];
+    let from = 0;
+    while (from <= source.length - needle.length) {
+      const at = source.indexOf(needle, from);
+      if (at === -1) break;
+      found.push(at);
+      from = at + Math.max(1, needle.length);
+    }
+    return found;
+  });
+  const matchCount = $derived(matches.length);
+  const currentMatch = $derived(matchCount ? Math.min(findIndex, matchCount - 1) : 0);
   const issueByLine = $derived.by(() => {
     const lookup = new Map<number, ValidationIssue>();
     for (const issue of validation.issues) {
@@ -247,6 +285,179 @@
 
   function jumpToLine(line: number) {
     jumpToOffset(offsetAt(text, line, 1), line);
+  }
+
+  function escapeRegExp(value: string): string {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  /** Seleciona a ocorrência sem tirar o foco do campo de busca. */
+  function selectMatch(index: number, focusEditor = false) {
+    const el = element;
+    if (!el || !matchCount) return;
+    const next = ((index % matchCount) + matchCount) % matchCount;
+    findIndex = next;
+    const offset = matches[next];
+    const line = text.slice(0, offset).split('\n').length;
+    if (focusEditor) el.focus();
+    el.setSelectionRange(offset, offset + findQuery.length);
+    scrollEditorToLine(line);
+    syncSelection();
+  }
+
+  function openFind(withReplace: boolean) {
+    if (!prompt || store.view !== 'editor') return;
+    const selected = selection.text;
+    if (!findOpen && selected && !selected.includes('\n')) findQuery = selected;
+    findReplace = withReplace;
+    findOpen = true;
+    gotoOpen = false;
+    const start = selection.start;
+    void tick().then(() => {
+      const first = matches.findIndex((offset) => offset >= start);
+      findIndex = first >= 0 ? first : 0;
+      selectMatch(findIndex);
+      findInput?.focus();
+      findInput?.select();
+      if (withReplace) replaceInput?.focus();
+    });
+  }
+
+  function closeFind() {
+    findOpen = false;
+    findReplace = false;
+    element?.focus();
+  }
+
+  function nextMatch() {
+    if (matchCount) selectMatch(currentMatch + 1);
+  }
+
+  function prevMatch() {
+    if (matchCount) selectMatch(currentMatch - 1);
+  }
+
+  function replaceCurrent() {
+    const el = element;
+    if (!el || !matchCount) return;
+    const offset = matches[currentMatch];
+    el.focus();
+    el.setSelectionRange(offset, offset + findQuery.length);
+    editor.replaceSelection(replaceQuery);
+    text = editor.value();
+    void tick().then(() => {
+      if (!matches.length) {
+        findIndex = 0;
+        findInput?.focus();
+        return;
+      }
+      selectMatch(Math.min(currentMatch, matches.length - 1));
+      findInput?.focus();
+    });
+  }
+
+  function replaceAll() {
+    if (!findQuery || !matches.length) return;
+    const expression = new RegExp(escapeRegExp(findQuery), matchCase ? 'g' : 'gi');
+    const count = matches.length;
+    const next = text.replace(expression, () => replaceQuery);
+    editor.setValueQuiet(next);
+    store.setContent(next);
+    text = next;
+    findIndex = 0;
+    void tick().then(() => findInput?.focus());
+    store.notify(`${count} ${count === 1 ? 'ocorrência substituída' : 'ocorrências substituídas'}.`);
+  }
+
+  function openGoto() {
+    if (!prompt || store.view !== 'editor') return;
+    gotoValue = String(activeLine);
+    gotoOpen = true;
+    findOpen = false;
+    void tick().then(() => {
+      gotoInput?.focus();
+      gotoInput?.select();
+    });
+  }
+
+  function goToLine() {
+    const parsed = Number.parseInt(gotoValue, 10);
+    if (!Number.isFinite(parsed)) return;
+    jumpToLine(Math.min(lineCount, Math.max(1, parsed)));
+    gotoOpen = false;
+    element?.focus();
+  }
+
+  function onFindKey(event: KeyboardEvent) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (event.shiftKey) prevMatch();
+      else nextMatch();
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeFind();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'h') {
+      event.preventDefault();
+      findReplace = true;
+      void tick().then(() => replaceInput?.focus());
+    }
+  }
+
+  function onReplaceKey(event: KeyboardEvent) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      replaceCurrent();
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeFind();
+    }
+  }
+
+  function onGotoKey(event: KeyboardEvent) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      goToLine();
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      gotoOpen = false;
+      element?.focus();
+    }
+  }
+
+  function onGlobalKeydown(event: KeyboardEvent) {
+    const mod = event.ctrlKey || event.metaKey;
+    if (!mod || event.altKey) return;
+    if (!store.prompt || store.view !== 'editor' || store.settingsOpen || store.paletteOpen) return;
+    const key = event.key.toLowerCase();
+    if (key === 'f') {
+      event.preventDefault();
+      openFind(false);
+    } else if (key === 'h') {
+      event.preventDefault();
+      openFind(true);
+    } else if (key === 'g') {
+      event.preventDefault();
+      openGoto();
+    }
+  }
+
+  /** Ao mudar a busca, a primeira ocorrência é selecionada e o contador zera. */
+  function resetFind() {
+    findIndex = 0;
+    void tick().then(() => selectMatch(0));
+  }
+
+  function toggleCase() {
+    matchCase = !matchCase;
+    resetFind();
   }
 
   function jumpToIssue(issue: ValidationIssue) {
@@ -483,6 +694,13 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape' && (findOpen || gotoOpen)) {
+      event.preventDefault();
+      findOpen = false;
+      findReplace = false;
+      gotoOpen = false;
+      return;
+    }
     const mod = event.ctrlKey || event.metaKey;
     if (mod && !event.altKey && event.key.toLowerCase() === 'z') {
       event.preventDefault();
@@ -533,6 +751,8 @@
     }
   }
 </script>
+
+<svelte:window onkeydown={onGlobalKeydown} />
 
 <section class="pane">
   <header class="pane-head">
@@ -585,6 +805,120 @@
     {/if}
 
     <div class="editor-wrap">
+      {#if findOpen}
+        <div class="find-panel" role="search" aria-label="Localizar e substituir">
+          <div class="find-row">
+            <Search size={13} strokeWidth={1.8} />
+            <input
+              bind:this={findInput}
+              class="find-input"
+              type="text"
+              placeholder="Localizar"
+              aria-label="Localizar"
+              bind:value={findQuery}
+              oninput={resetFind}
+              onkeydown={onFindKey}
+            />
+            <span class="find-count" aria-live="polite">
+              {matchCount ? `${currentMatch + 1}/${matchCount}` : '0/0'}
+            </span>
+            <button
+              type="button"
+              class="find-icon find-case"
+              class:active={matchCase}
+              aria-pressed={matchCase}
+              title="Diferenciar maiúsculas e minúsculas"
+              onclick={toggleCase}
+            >
+              Aa
+            </button>
+            <button
+              type="button"
+              class="find-icon"
+              title="Ocorrência anterior"
+              aria-label="Ocorrência anterior"
+              disabled={!matchCount}
+              onclick={prevMatch}
+            >
+              <ChevronUp size={13} strokeWidth={2} />
+            </button>
+            <button
+              type="button"
+              class="find-icon"
+              title="Próxima ocorrência"
+              aria-label="Próxima ocorrência"
+              disabled={!matchCount}
+              onclick={nextMatch}
+            >
+              <ChevronDown size={13} strokeWidth={2} />
+            </button>
+            <button
+              type="button"
+              class="find-icon"
+              title="Fechar"
+              aria-label="Fechar busca"
+              onclick={closeFind}
+            >
+              <X size={13} strokeWidth={2} />
+            </button>
+          </div>
+
+          {#if findReplace}
+            <div class="find-row">
+              <input
+                bind:this={replaceInput}
+                class="find-input"
+                type="text"
+                placeholder="Substituir por"
+                aria-label="Substituir por"
+                bind:value={replaceQuery}
+                onkeydown={onReplaceKey}
+              />
+              <button
+                type="button"
+                class="find-action"
+                disabled={!matchCount}
+                onclick={replaceCurrent}
+                title="Substituir esta ocorrência (Enter)"
+              >
+                Substituir
+              </button>
+              <button
+                type="button"
+                class="find-action"
+                disabled={!matchCount}
+                onclick={replaceAll}
+                title="Substituir todas as ocorrências"
+              >
+                Tudo
+              </button>
+            </div>
+          {/if}
+        </div>
+      {/if}
+
+      {#if gotoOpen}
+        <div class="goto-panel" role="dialog" aria-label="Ir para a linha">
+          <span class="goto-label">Ir para linha</span>
+          <input
+            bind:this={gotoInput}
+            class="find-input goto-input"
+            type="text"
+            inputmode="numeric"
+            bind:value={gotoValue}
+            onkeydown={onGotoKey}
+          />
+          <span class="goto-total">de {lineCount}</span>
+          <button
+            type="button"
+            class="find-action"
+            onclick={goToLine}
+          >
+            Ir
+          </button>
+        </div>
+      {/if}
+
       <div class="gutter" style:width="{gutterWidth}px" aria-hidden="true">
         <div class="gutter-inner" style:transform="translateY(-{scrollTop}px)">
           {#each lineHeights as height, index (index)}
@@ -714,7 +1048,7 @@
         </div>
       {/if}
 
-      {#if textTools && selection.text.trim() && !suggestion && !resultOpen}
+      {#if textTools && selection.text.trim() && !suggestion && !resultOpen && !findOpen}
         <div class="selection-tools" role="toolbar" aria-label="Revisar seleção com a IA local">
           <span class="selection-count">{selection.text.trim().split(/\s+/).length} palavras</span>
           <span class="selection-sep"></span>
@@ -960,6 +1294,140 @@
 
   .editor::placeholder {
     color: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+  }
+
+  .find-panel,
+  .goto-panel {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    z-index: 6;
+    padding: 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 14px 32px -20px rgb(20 24 20 / 0.6);
+  }
+
+  .find-panel {
+    width: min(360px, calc(100% - 28px));
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .find-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    color: var(--muted-foreground);
+  }
+
+  .find-input {
+    flex: 1;
+    min-width: 0;
+    padding: 5px 7px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--surface-2);
+    color: var(--foreground);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+  }
+
+  .find-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    background: var(--surface);
+  }
+
+  .find-count {
+    flex: none;
+    min-width: 38px;
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: var(--muted-foreground);
+  }
+
+  .find-icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 4px;
+    color: var(--muted-foreground);
+  }
+
+  .find-icon:hover:not(:disabled) {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .find-icon:disabled {
+    opacity: 0.35;
+  }
+
+  .find-case {
+    width: auto;
+    padding: 0 5px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: -0.02em;
+  }
+
+  .find-case.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .find-action {
+    flex: none;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    font-size: 10.5px;
+    color: var(--foreground);
+    white-space: nowrap;
+  }
+
+  .find-action:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .find-action:disabled {
+    opacity: 0.45;
+  }
+
+  .goto-panel {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .goto-label,
+  .goto-total {
+    font-size: 10.5px;
+    color: var(--muted-foreground);
+    white-space: nowrap;
+  }
+
+  .goto-input {
+    width: 72px;
+    flex: none;
+  }
+
+  @media (max-width: 640px) {
+    .find-panel {
+      left: 8px;
+      right: 8px;
+      width: auto;
+    }
   }
 
   /* A lista abre acima do cursor, ancorada na posição medida do caret. */

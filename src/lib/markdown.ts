@@ -1,5 +1,4 @@
 import { Marked } from 'marked';
-import { markedHighlight } from 'marked-highlight';
 import DOMPurify from 'dompurify';
 import katex from 'katex';
 import { hljs } from './highlight';
@@ -33,24 +32,24 @@ const mathExtension = {
 
 const md = new Marked({ gfm: true, breaks: true, pedantic: false });
 
-md.use(
-  markedHighlight({
-    langPrefix: 'hljs language-',
-    highlight(code: string, lang: string) {
-      const language = lang && hljs.getLanguage(lang) ? lang : 'plaintext';
-      try {
-        return hljs.highlight(code, { language, ignoreIllegals: true }).value;
-      } catch {
-        return escapeHtml(code);
-      }
-    },
-  }),
-);
-
 md.use({ extensions: [mathExtension] });
 
 md.use({
   renderer: {
+    code({ text, lang }) {
+      const name = (lang || '').trim().split(/\s+/)[0];
+      if (name.toLowerCase() === 'mermaid') {
+        return `<div class="mermaid" data-mermaid="true">${escapeHtml(text)}</div>`;
+      }
+      const language = name && hljs.getLanguage(name) ? name : 'plaintext';
+      let highlighted: string;
+      try {
+        highlighted = hljs.highlight(text, { language, ignoreIllegals: true }).value;
+      } catch {
+        highlighted = escapeHtml(text);
+      }
+      return `<pre><code class="hljs language-${escapeHtml(language)}">${highlighted}</code></pre>`;
+    },
     link({ href, title, tokens }) {
       const text = this.parser.parseInline(tokens);
       const safeHref = DOMPurify.sanitize(href || '', { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
@@ -167,6 +166,123 @@ function escapeHtml(value: string): string {
   );
 }
 
+export interface MarkdownHeading {
+  level: number;
+  text: string;
+  id: string;
+  /** Linha 1-based no arquivo original. */
+  line: number;
+}
+
+/** Texto visível de um título, sem marcadores inline. */
+function plainInline(value: string): string {
+  return value
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/[*_~]{1,3}/g, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&[a-z#0-9]+;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Mesmo id no HTML e no sumário, com sufixo para títulos repetidos. */
+function headingSlug(text: string, used: Map<string, number>): string {
+  const base =
+    plainInline(text)
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^\p{L}\p{N}]+/gu, '-')
+      .replace(/^-+|-+$/g, '') || 'secao';
+  const count = used.get(base) ?? 0;
+  used.set(base, count + 1);
+  return count === 0 ? base : `${base}-${count + 1}`;
+}
+
+function normalizeSource(source: string): string {
+  return String(source ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+}
+
+/**
+ * Títulos do arquivo original, na ordem em que aparecem. O sumário usa estes
+ * dados; o HTML recebe os mesmos ids na mesma ordem.
+ */
+export function extractMarkdownHeadings(source = ''): MarkdownHeading[] {
+  const lines = normalizeSource(source).split('\n');
+  const headings: MarkdownHeading[] = [];
+  const used = new Map<string, number>();
+  let fence: string | null = null;
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (fence) {
+      if (isFenceClose(line, fence)) fence = null;
+      continue;
+    }
+    const open = FENCE_LINE.exec(line);
+    if (open && !(open[2][0] === '`' && open[3].includes('`'))) {
+      fence = open[2];
+      continue;
+    }
+    const atx = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    if (atx) {
+      const text = plainInline(atx[2]);
+      if (text) headings.push({ level: atx[1].length, text, id: headingSlug(text, used), line: index + 1 });
+      continue;
+    }
+    const next = lines[index + 1];
+    if (next && line.trim() && SETEXT_LINE.test(next) && !/^ {0,3}(?:[-*+]|\d{1,9}[.)])\s/.test(line)) {
+      const text = plainInline(line);
+      if (text) {
+        headings.push({
+          level: next.trim().startsWith('=') ? 1 : 2,
+          text,
+          id: headingSlug(text, used),
+          line: index + 1,
+        });
+        index += 1;
+      }
+    }
+  }
+  return headings;
+}
+
+/** Linhas (0-based) que começam uma tarefa GFM, para ligar a caixa ao texto. */
+export function extractTaskLines(source = ''): number[] {
+  const lines = normalizeSource(source).split('\n');
+  const taskLines: number[] = [];
+  let fence: string | null = null;
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (fence) {
+      if (isFenceClose(line, fence)) fence = null;
+      continue;
+    }
+    const open = FENCE_LINE.exec(line);
+    if (open && !(open[2][0] === '`' && open[3].includes('`'))) {
+      fence = open[2];
+      continue;
+    }
+    if (/^\s*(?:[-*+]|\d{1,9}[.)])\s+\[[ xX]\]\s+/.test(line)) taskLines.push(index);
+  }
+  return taskLines;
+}
+
+/** Dá id a cada título renderizado, na mesma sequência do sumário. */
+function addHeadingIds(html: string): string {
+  if (!/<h[1-6][\s>]/i.test(html)) return html;
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const used = new Map<string, number>();
+  template.content.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6').forEach((heading) => {
+    heading.id = headingSlug(heading.textContent ?? '', used);
+  });
+  return template.innerHTML;
+}
+
 function decorateCodeBlocks(html: string): string {
   return html.replace(
     /<pre><code(?: class="hljs language-([^"]*)")?>([\s\S]*?)<\/code><\/pre>/g,
@@ -186,7 +302,7 @@ function decorateCodeBlocks(html: string): string {
  * do `<li>`. Aqui elas ganham a marcação que o CSS usa: caixa moderna e o texto
  * separado do controle, para poder ser riscado quando a tarefa está concluída.
  */
-function decorateTaskLists(html: string): string {
+function decorateTaskLists(html: string, taskLines: number[]): string {
   if (!html.includes('type="checkbox"')) return html;
   const template = document.createElement('template');
   template.innerHTML = html;
@@ -195,7 +311,12 @@ function decorateTaskLists(html: string): string {
   );
   if (boxes.length === 0) return html;
 
-  for (const box of boxes) {
+  for (const [index, box] of boxes.entries()) {
+    const sourceLine = taskLines[index];
+    if (sourceLine !== undefined) box.dataset.taskLine = String(sourceLine);
+    // O GFM entrega a caixa desativada; aqui ela vira o controle da tarefa.
+    box.disabled = false;
+    box.removeAttribute('disabled');
     const host = box.parentElement;
     const item = host?.closest('li');
     if (!host || !item) continue;
@@ -274,7 +395,8 @@ function decorateMentions(html: string, refs: string[]): string {
 }
 
 export function renderMarkdown(source = '', refs: string[] = []): string {
-  const text = linesForPreview(String(source ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'));
+  const normalized = normalizeSource(source);
+  const text = linesForPreview(normalized);
   const rawHtml = md.parse(text) as string;
   const html = DOMPurify.sanitize(rawHtml, {
     ADD_ATTR: ['target', 'rel', 'loading', 'align', 'aria-hidden', 'style'],
@@ -312,5 +434,6 @@ export function renderMarkdown(source = '', refs: string[] = []): string {
       'none',
     ],
   });
-  return decorateMentions(decorateTaskLists(decorateCodeBlocks(html)), refs);
+  const withIds = addHeadingIds(decorateCodeBlocks(html));
+  return decorateMentions(decorateTaskLists(withIds, extractTaskLines(normalized)), refs);
 }

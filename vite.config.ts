@@ -28,7 +28,9 @@ export default defineConfig({
   },
   envPrefix: ['VITE_', 'TAURI_ENV_'],
   build: {
-    target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13',
+    // O libxml2-wasm carrega o WASM embutido com top-level await, que exige
+    // alvos com suporte a módulos ES2022 (Safari 15.4+, Chrome 89+).
+    target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari16',
     minify: !process.env.TAURI_ENV_DEBUG ? 'esbuild' : false,
     sourcemap: Boolean(process.env.TAURI_ENV_DEBUG),
     chunkSizeWarningLimit: 2000,

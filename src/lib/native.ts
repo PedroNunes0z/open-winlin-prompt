@@ -177,6 +177,13 @@ export async function revealPath(path: string): Promise<void> {
   await revealItemInDir(path);
 }
 
+/** Abre um arquivo no aplicativo padrão do sistema. */
+export async function openPath(path: string): Promise<void> {
+  if (!isTauri || !path) return;
+  const { openPath: openWithSystem } = await import('@tauri-apps/plugin-opener');
+  await openWithSystem(path);
+}
+
 export async function openExternal(url: string): Promise<void> {
   if (!url) return;
   if (!isTauri) {

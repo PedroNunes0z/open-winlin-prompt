@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Eye, EyeOff } from '@lucide/svelte';
   import { modals } from '$lib/modals.svelte';
   import { store } from '$lib/workspace.svelte';
   import Button from './ui/Button.svelte';
@@ -11,6 +12,7 @@
   let modelIds = $state('');
   let name = $state('');
   let description = $state('');
+  let keyVisible = $state(false);
 
   const kind = $derived(modals.library?.kind ?? 'api');
 
@@ -34,6 +36,7 @@
     modelIds = '';
     name = '';
     description = '';
+    keyVisible = false;
   });
 
   function save() {
@@ -71,7 +74,34 @@
         </div>
         <div>
           <label class="label" for="lib-key">Chave (opcional, fica local)</label>
-          <input id="lib-key" class="field" type="password" bind:value={apiKey} placeholder="sk-…" autocomplete="off" />
+          <div class="secret">
+            <input
+              id="lib-key"
+              class="field field--secret"
+              type={keyVisible ? 'text' : 'password'}
+              bind:value={apiKey}
+              placeholder="sk-…"
+              autocomplete="new-password"
+              autocapitalize="off"
+              spellcheck="false"
+            />
+            <button
+              type="button"
+              class="secret-toggle"
+              aria-controls="lib-key"
+              aria-pressed={keyVisible}
+              aria-label={keyVisible ? 'Ocultar a chave' : 'Mostrar a chave'}
+              title={keyVisible ? 'Ocultar a chave' : 'Mostrar a chave'}
+              onclick={() => (keyVisible = !keyVisible)}
+            >
+              {#if keyVisible}
+                <EyeOff size={14} strokeWidth={1.8} />
+              {:else}
+                <Eye size={14} strokeWidth={1.8} />
+              {/if}
+            </button>
+          </div>
+          <p class="hint">Mascarada por padrão.</p>
         </div>
         <div class="span-2">
           <label class="label" for="lib-models">Modelos</label>
@@ -114,6 +144,51 @@
     display: block;
     margin-bottom: 5px;
     font-size: 11.5px;
+    color: var(--muted-foreground);
+  }
+
+  .secret {
+    position: relative;
+  }
+
+  .field--secret {
+    padding-right: 34px;
+  }
+
+  .secret-toggle {
+    position: absolute;
+    top: 50%;
+    right: 3px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 4px;
+    color: var(--muted-foreground);
+    transform: translateY(-50%);
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .secret-toggle:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+
+  .secret-toggle:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+
+  .secret-toggle[aria-pressed='true'] {
+    color: var(--accent);
+  }
+
+  .hint {
+    margin-top: 4px;
+    font-size: 11px;
     color: var(--muted-foreground);
   }
 </style>

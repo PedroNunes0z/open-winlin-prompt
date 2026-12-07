@@ -7,7 +7,6 @@
     Globe,
     KeyRound,
     LayoutGrid,
-    Paperclip,
     Pencil,
     Plus,
     RefreshCw,
@@ -23,10 +22,12 @@
   import { isTauri, openExternal, pickFolderPath, revealPath, revealProjectFolder } from '$lib/native';
   import { store } from '$lib/workspace.svelte';
   import { formatBytes } from '$lib/utils';
+  import AttachmentThumb from './AttachmentThumb.svelte';
   import FileKindBadge from './FileKindBadge.svelte';
 
   let fileInput = $state<HTMLInputElement | null>(null);
   let libraryMenuOpen = $state(false);
+  let dragDepth = $state(0);
 
   const project = $derived(store.project);
   const libraryKinds: { id: LibraryKind; label: string; icon: typeof KeyRound }[] = [
@@ -43,6 +44,46 @@
     input.value = '';
   }
 
+  function hasFiles(event: DragEvent): boolean {
+    return Array.from(event.dataTransfer?.types ?? []).includes('Files');
+  }
+
+  function onDragEnter(event: DragEvent) {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    dragDepth += 1;
+  }
+
+  function onDragOver(event: DragEvent) {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+  }
+
+  function onDragLeave(event: DragEvent) {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+  }
+
+  async function onDrop(event: DragEvent) {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    dragDepth = 0;
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    if (files.length) await store.addAttachments(files);
+  }
+
+  /** Ctrl+V na lateral anexa a imagem copiada, sem atrapalhar texto no editor. */
+  async function onPaste(event: ClipboardEvent) {
+    const files = Array.from(event.clipboardData?.files ?? []).filter((file) =>
+      file.type.startsWith('image/'),
+    );
+    if (!files.length) return;
+    event.preventDefault();
+    await store.addAttachments(files);
+  }
+
   const folderName = $derived(
     project.folder.split(/[\\/]/).filter(Boolean).pop() || project.folder,
   );
@@ -53,7 +94,7 @@
   }
 </script>
 
-<aside class="sidebar app-chrome">
+<aside class="sidebar app-chrome" onpaste={onPaste}>
   <div class="project-head">
     <div class="project-text">
       <h1>{project.name}</h1>
@@ -193,7 +234,16 @@
       </ul>
     </section>
 
-    <section class="group">
+    <section
+      class="group group--drop"
+      role="group"
+      aria-label="Anexos"
+      data-drop={dragDepth > 0}
+      ondragenter={onDragEnter}
+      ondragover={onDragOver}
+      ondragleave={onDragLeave}
+      ondrop={onDrop}
+    >
       <div class="group-head">
         <span class="group-label">Anexos</span>
         <button
@@ -210,11 +260,16 @@
           multiple
           hidden
           onchange={handleFiles}
-          accept="text/*,image/*,audio/*,video/*,.pdf,.json,.md,.csv,.txt,.xml,.yaml,.yml"
+          accept="text/*,image/*,audio/*,video/*,.pdf,.json,.md,.csv,.txt,.xml,.yaml,.yml,.docx,.xlsx,.xls,.epub,.zip"
         />
       </div>
       {#if project.attachments.length === 0}
-        <p class="empty-hint">Solte um arquivo aqui pelo botão +. Ele fica guardado no projeto.</p>
+        <p class="empty-hint">
+          Arraste arquivos para cá, cole uma imagem com <kbd>Ctrl</kbd>+<kbd>V</kbd> ou use o botão +.
+        </p>
+      {/if}
+      {#if dragDepth > 0}
+        <div class="drop-hint" aria-hidden="true">Solte para anexar</div>
       {/if}
       <ul class="list">
         {#each project.attachments as attachment (attachment.id)}
@@ -225,7 +280,7 @@
               onclick={() => store.openAttachment(attachment.id)}
               title={`${attachment.name} · ${formatBytes(attachment.size)}`}
             >
-              <span class="row-icon"><Paperclip size={13} strokeWidth={1.7} /></span>
+              <AttachmentThumb {attachment} size={24} />
               <span class="row-name">{attachment.name}</span>
             </button>
             <div class="row-actions">
@@ -570,6 +625,41 @@
 
   .group {
     padding-top: 10px;
+  }
+
+  .group--drop {
+    position: relative;
+    border-radius: 8px;
+  }
+
+  .group--drop[data-drop='true'] {
+    background: var(--accent-soft);
+    outline: 1px dashed var(--accent);
+    outline-offset: 2px;
+  }
+
+  .drop-hint {
+    position: absolute;
+    inset: 24px 0 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--surface) 72%, transparent);
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .empty-hint kbd {
+    padding: 1px 3px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: 9px;
   }
 
   .group-head {

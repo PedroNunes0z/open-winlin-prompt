@@ -564,6 +564,23 @@ class EditorController {
     this.#commit(next, next.length, next.length);
   }
 
+  /**
+   * Troca o documento sem puxar o foco para o editor. A prévia usa isto para
+   * editar células, alternar tarefas e formatar sem interromper o clique.
+   */
+  setValueQuiet(next: string): void {
+    const element = this.element;
+    if (!element) return;
+    if (this.#current && this.#current.value !== next) this.#push(this.#current);
+    element.value = next;
+    this.#write?.(next);
+    const start = Math.min(element.selectionStart, next.length);
+    const end = Math.min(element.selectionEnd, next.length);
+    this.#current = { value: next, start, end };
+    this.#lastEditAt = 0;
+    this.refresh();
+  }
+
   select(start: number, end: number): void {
     const element = this.element;
     if (!element) return;

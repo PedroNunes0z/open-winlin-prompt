@@ -1,5 +1,5 @@
 import { XMLValidator } from 'fast-xml-parser';
-import { load as loadYaml } from 'js-yaml';
+import { dump as dumpYaml, load as loadYaml } from 'js-yaml';
 import { parse as parseJsonc, printParseErrorCode, type ParseError } from 'jsonc-parser';
 import Papa from 'papaparse';
 
@@ -347,6 +347,11 @@ export function parseCsv(text: string): CsvResult {
   return { rows, errors, delimiter: result.meta?.delimiter || ',' };
 }
 
+/** Regera o CSV a partir das linhas editadas, mantendo o separador detectado. */
+export function unparseCsv(rows: string[][], delimiter = ','): string {
+  return Papa.unparse(rows, { delimiter, newline: '\n' });
+}
+
 function validateCsv(text: string): ValidationResult {
   const { errors } = parseCsv(text);
   return errors.length ? { ok: false, issues: errors } : VALID;
@@ -388,4 +393,37 @@ export function parseXml(text: string): Document | null {
 
 export function parseYaml(text: string): unknown {
   return loadYaml(text);
+}
+
+/* ---------------- formatação e minificação ---------------- */
+
+export function formatJsonText(text: string): string {
+  return `${JSON.stringify(parseJson(text), null, 2)}\n`;
+}
+
+export function minifyJsonText(text: string): string {
+  return JSON.stringify(parseJson(text));
+}
+
+export function formatYamlText(text: string): string {
+  return dumpYaml(parseYaml(text), { indent: 2, lineWidth: -1, noRefs: true });
+}
+
+/** YAML em estilo de fluxo: uma representação compacta, ainda válida. */
+export function minifyYamlText(text: string): string {
+  return dumpYaml(parseYaml(text), { flowLevel: 0, lineWidth: -1, noRefs: true });
+}
+
+export function minifyXmlText(text: string): string {
+  return text.replace(/>\s+</g, '><').trim();
+}
+
+export async function formatXmlText(text: string): Promise<string> {
+  const { default: format } = await import('xml-formatter');
+  return format(text, {
+    indentation: '  ',
+    collapseContent: false,
+    lineSeparator: '\n',
+    whiteSpaceAtEndOfSelfclosingTag: false,
+  });
 }
