@@ -1,4 +1,4 @@
-## Busca, anexos e ferramentas por formato
+**Busca, anexos e ferramentas por formato**
 
 Esta versão reúne o trabalho de edição do dia a dia: encontrar e trocar texto, trazer arquivos para perto do que você escreve, ler formatos de escritório sem sair da janela e conferir dados com mais cuidado.
 
