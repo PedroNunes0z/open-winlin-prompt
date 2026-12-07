@@ -35,10 +35,12 @@ A mesma interface também abre no navegador (`npm run dev`), sem empacotamento �
 ## Recursos
 
 - **Arquivos de texto** — `.md`, `.txt`, `.csv`, `.json`, `.xml` e `.yaml`, com numeração de linhas e prévia lado a lado;
-- **Prévia por formato** — Markdown renderizado (GFM, tabelas, tarefas, realce e KaTeX); CSV com validação de colunas e tabela; JSON/XML/YAML com validação de sintaxe, realce e visão em árvore recolhível; TXT sem validação;
+- **Prévia por formato** — Markdown renderizado (GFM, tabelas, tarefas, realce e KaTeX); CSV em tabela com ordenação, filtro, edição de células e exportação da visão; JSON/XML/YAML com validação de sintaxe, realce, árvore recolhível, formatar/minificar, consultas (JSONPath/XPath) e validação por JSON Schema ou XSD; TXT sem validação;
+- **Markdown completo** — sumário lateral clicável, tarefas que gravam `[x]`/`[ ]` no documento, diagramas Mermaid e exportação para HTML ou PDF;
 - **Barra de formatação** — negrito, itálico, títulos (H1–H3), código (inline e em bloco), link, lista e citação nos arquivos Markdown, com atalhos; o botão acende no formato em que o cursor está e clicar de novo desfaz;
 - **Projetos e arquivos** — árvore por projeto, abas de trabalho, renomear, excluir e buscar;
-- **Anexos** — texto, imagem, PDF, áudio e vídeo (até 50 MB), visualizados em aba própria e referenciados por `@`;
+- **Anexos** — texto, imagem, PDF, áudio e vídeo (até 50 MB), além de DOCX, XLSX, EPUB e ZIP numa prévia legível; arraste, solte ou cole arquivos, com miniatura na barra lateral, e referencie por `@`;
+- **Busca e atalhos** — localizar e substituir (`Ctrl+F` / `Ctrl+H`) com contagem de ocorrências e diferença entre maiúsculas, e ir para uma linha (`Ctrl+G`);
 - **Biblioteca** — APIs (com provedor, URL, chave local e modelos), IDEs e sites, com escolha rápida do tipo no `+` da seção; os links abrem no navegador do sistema;
 - **Quadro de tarefas** — post-its arrastáveis entre *A fazer*, *Em andamento* e *Concluído*;
 - **Notas e lembretes** — folhas pautadas com cor de papel e data/hora de lembrete;
@@ -58,7 +60,8 @@ A mesma interface também abre no navegador (`npm run dev`), sem empacotamento �
 | Interface | Svelte 5 (runes) + TypeScript |
 | Estilo | Tailwind CSS v4 com tokens no padrão shadcn (CSS variables) e primitivas próprias em `src/lib/components/ui` |
 | Markdown | `marked`, `highlight.js`, `katex`, `dompurify` |
-| Formatos | `papaparse` (CSV), `fast-xml-parser` (XML), `js-yaml` (YAML), `jsonc-parser` (JSON) |
+| Formatos | `papaparse` (CSV), `fast-xml-parser` (XML), `js-yaml` (YAML), `jsonc-parser` (JSON), `ajv` (JSON Schema), `libxml2-wasm` (XSD) |
+| Anexos e exportação | `mammoth` (DOCX), `@e965/xlsx` (XLSX), `epubjs` (EPUB), `jszip` (ZIP), `pdfjs-dist` (PDF), `mermaid` (diagramas) |
 | IA local | [Ollama](https://ollama.com/) — modelo padrão `qwen2.5-coder:1.5b` |
 
 ## Rodando no navegador (web)
@@ -98,6 +101,8 @@ O build produz `.msi`/`.exe` (NSIS) no Windows e `.deb`/`.AppImage` no Linux. Os
 | `Ctrl+N` | Novo arquivo |
 | `Ctrl+Shift+N` | Novo projeto |
 | `Ctrl+K` | Buscar arquivos, anexos, biblioteca e ações |
+| `Ctrl+F` / `Ctrl+H` | Localizar / localizar e substituir |
+| `Ctrl+G` | Ir para uma linha |
 | `Ctrl+S` | Salvar o workspace agora |
 | `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` | Desfazer / refazer a edição |
 | `Ctrl+B` / `Ctrl+I` | Negrito / itálico (Markdown) |

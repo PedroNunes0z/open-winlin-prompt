@@ -65,6 +65,26 @@ jobs:
           npm run check
           npm run build
 
+      - name: Montar as notas de versão
+        id: notes
+        run: |
+          {
+            echo 'body<<RELEASE_BODY_EOF'
+            echo "### Novidades"
+            echo
+            cat RELEASE_NOTES.md
+            echo
+            echo "### Instaladores"
+            echo
+            echo '- **Windows 10/11:** baixe o `.exe` (NSIS) ou o `.msi`. O instalador não é assinado; o SmartScreen pode pedir confirmação.'
+            echo '- **Linux:** baixe o `.deb` (Debian/Ubuntu) ou o `.AppImage`. O `.deb` depende do WebKitGTK.'
+            echo
+            echo 'O app é local, gratuito e open source. A IA é opcional e roda no Ollama em `127.0.0.1:11434`.'
+            echo
+            echo 'Site e documentação: https://pedronunes0z.github.io/open-winlin-prompt/'
+            echo 'RELEASE_BODY_EOF'
+          } >> "$GITHUB_OUTPUT"
+
       - name: Compilar o aplicativo (Tauri v2)
         uses: tauri-apps/tauri-action@v0
         env:
@@ -74,15 +94,7 @@ jobs:
         with:
           tagName: ${{ env.RELEASE_TAG }}
           releaseName: 'Open Winlin Prompt ${{ env.RELEASE_TAG }}'
-          releaseBody: |
-            ### Instaladores
-
-            - **Windows 10/11:** baixe o `.exe` (NSIS) ou o `.msi`. O instalador não é assinado; o SmartScreen pode pedir confirmação.
-            - **Linux:** baixe o `.deb` (Debian/Ubuntu) ou o `.AppImage`. O `.deb` depende do WebKitGTK.
-
-            O app é local, gratuito e open source. A IA é opcional e roda no Ollama em `127.0.0.1:11434`.
-
-            Site e documentação: https://pedronunes0z.github.io/open-winlin-prompt/
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
           updaterJsonPreferNsis: true
