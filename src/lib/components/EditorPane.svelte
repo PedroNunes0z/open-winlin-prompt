@@ -41,6 +41,8 @@
   let suggesting = $state(false);
   let selection = $state({ start: 0, end: 0, text: '' });
   let selectionBusy = $state(false);
+  let selectionAnchor = $state<{ x: number; y: number; above: boolean } | null>(null);
+  let selectionToolsEl = $state<HTMLDivElement | null>(null);
   let resultOpen = $state(false);
   let resultTitle = $state('Resultado');
   let resultText = $state('');
@@ -114,6 +116,19 @@
 
   const wordCandidates = $derived(wordPrefix ? wordbook.suggest(wordPrefix, 5) : []);
 
+  /* A barra é ancorada no fim da seleção, mas nunca passa da borda do editor. */
+  const selectionToolsStyle = $derived.by(() => {
+    const anchor = selectionAnchor;
+    if (!anchor) return '';
+    const panelWidth = selectionToolsEl?.offsetWidth ?? 0;
+    const hostWidth = element?.parentElement?.clientWidth ?? 0;
+    const limit = Math.max(8, hostWidth - 8);
+    const left = panelWidth
+      ? Math.min(Math.max(8, anchor.x - panelWidth / 2), Math.max(8, limit - panelWidth))
+      : anchor.x;
+    return `left: ${Math.round(left)}px; top: ${Math.round(anchor.y)}px;`;
+  });
+
   $effect(() => {
     if (!wordCandidates.length || !element) return;
     const point = caretPoint(element, caret);
@@ -152,6 +167,7 @@
       suggestion = null;
       mention = null;
       selection = { start: 0, end: 0, text: '' };
+      selectionAnchor = null;
       caret = 0;
       wordHidden = false;
       void tick().then(() => {
@@ -261,6 +277,8 @@
 
   function syncScroll(event: Event) {
     scrollTop = (event.currentTarget as HTMLTextAreaElement).scrollTop;
+    /* A barra de revisão acompanha o texto quando a vista rola. */
+    if (selectionAnchor) measureSelectionAnchor();
   }
 
   function scrollEditorToLine(line: number) {
@@ -475,6 +493,8 @@
     caret = el.selectionStart;
     if (selection.text.trim()) suggestion = null;
     if (mention) placeMention(el.selectionStart);
+    if (selection.text.trim()) measureSelectionAnchor();
+    else selectionAnchor = null;
     editor.refresh();
   }
 
@@ -533,6 +553,73 @@
     if (!element) return;
     const point = caretPoint(element, caret);
     mentionPos = { x: point.x, y: point.y, above: point.y > 248 };
+  }
+
+  /**
+   * Ponto (relativo à moldura do editor) onde o índice cai no texto.
+   *
+   * `caretPoint` limita o x à largura do menu de @menções; para a barra de
+   * revisão isso jogava o x para o canto da numeração. Aqui a medida é exata:
+   * o espelho começa na origem do próprio textarea.
+   */
+  function textPoint(el: HTMLTextAreaElement, index: number): { x: number; y: number } {
+    const host = el.parentElement;
+    if (!host) return { x: 0, y: 0 };
+    const style = getComputedStyle(el);
+    const mirror = document.createElement('div');
+    for (const prop of MIRROR_PROPS) mirror.style[prop] = style[prop];
+    mirror.style.position = 'absolute';
+    mirror.style.top = '0';
+    mirror.style.left = '0';
+    mirror.style.boxSizing = 'border-box';
+    mirror.style.width = `${el.clientWidth}px`;
+    mirror.style.whiteSpace = 'pre-wrap';
+    mirror.style.overflowWrap = 'break-word';
+    mirror.style.wordBreak = 'normal';
+    mirror.style.visibility = 'hidden';
+    mirror.style.pointerEvents = 'none';
+    mirror.textContent = el.value.slice(0, Math.min(index, el.value.length));
+    const marker = document.createElement('span');
+    marker.textContent = '\u200b';
+    mirror.appendChild(marker);
+    host.appendChild(mirror);
+    const hostRect = host.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const mirrorRect = mirror.getBoundingClientRect();
+    const markerRect = marker.getBoundingClientRect();
+    mirror.remove();
+    return {
+      x: elRect.left - hostRect.left + (markerRect.left - mirrorRect.left),
+      y: elRect.top - hostRect.top + (markerRect.top - mirrorRect.top) - el.scrollTop,
+    };
+  }
+
+  /**
+   * Onde a barra de revisão deve aparecer: logo abaixo do fim da seleção
+   * quando há espaço, senão acima. Quando a seleção está fora da vista (texto
+   * rolado), a barra encosta na borda em vez de sair da janela.
+   */
+  function measureSelectionAnchor() {
+    const el = element;
+    const host = el?.parentElement;
+    if (!el || !host) {
+      selectionAnchor = null;
+      return;
+    }
+
+    const end = Math.min(selection.end, el.value.length);
+    const point = textPoint(el, end);
+    const style = getComputedStyle(el);
+    const lineHeight = Number.parseFloat(style.lineHeight) || lineHeightPx;
+    const viewport = el.clientHeight || host.clientHeight || 0;
+
+    const below = point.y + lineHeight + 6;
+    const above = below + 40 > viewport;
+    const y = above
+      ? Math.min(Math.max(6, point.y - 6), Math.max(6, viewport - 6))
+      : Math.max(6, Math.min(below, viewport - 40));
+
+    selectionAnchor = { x: Math.max(8, point.x), y, above };
   }
 
   function updateMentions(value: string, caret: number) {
@@ -1048,14 +1135,19 @@
         </div>
       {/if}
 
-      {#if textTools && selection.text.trim() && !suggestion && !resultOpen && !findOpen}
-        <div class="selection-tools" role="toolbar" aria-label="Revisar seleção com a IA local">
-          <span class="selection-count">{selection.text.trim().split(/\s+/).length} palavras</span>
-          <span class="selection-sep"></span>
+      {#if textTools && ai.available && selection.text.trim() && !suggestion && !resultOpen && !findOpen}
+        <div
+          bind:this={selectionToolsEl}
+          class="selection-tools"
+          role="toolbar"
+          aria-label="Revisar seleção com a IA local"
+          data-above={selectionAnchor?.above ?? false}
+          style={selectionToolsStyle}
+        >
           <button type="button" onclick={() => runSelectionAction('reduce')} disabled={selectionBusy}>Reduzir</button>
           <button type="button" onclick={() => runSelectionAction('expand')} disabled={selectionBusy}>Aumentar</button>
           <button type="button" onclick={() => runSelectionAction('grammar')} disabled={selectionBusy}>
-            Corrigir gramática
+            Gramática
           </button>
           {#if selectionBusy}<span class="selection-spinner">…</span>{/if}
         </div>
@@ -1564,21 +1656,27 @@
     gap: 6px;
   }
 
+  /*
+   * A barra flutua ancorada no fim da seleção (posição medida em
+   * `measureSelectionAnchor`), não mais centralizada no rodapé do editor.
+   */
   .selection-tools {
     position: absolute;
-    left: 50%;
-    bottom: 16px;
-    transform: translateX(-50%);
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 4px 6px;
+    gap: 2px;
+    padding: 3px 4px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
     border-radius: 8px;
     box-shadow: 0 12px 30px -18px rgb(20 24 20 / 0.55);
-    max-width: calc(100% - 32px);
-    z-index: 3;
+    white-space: nowrap;
+    z-index: 6;
+    animation: selection-tools-in 110ms ease-out;
+  }
+
+  .selection-tools[data-above='true'] {
+    transform: translateY(-100%);
   }
 
   .selection-tools button {
@@ -1595,20 +1693,6 @@
 
   .selection-tools button:disabled {
     opacity: 0.45;
-  }
-
-  .selection-count {
-    font-family: var(--font-mono);
-    font-size: 9.5px;
-    color: var(--muted-foreground);
-    padding: 0 5px;
-    white-space: nowrap;
-  }
-
-  .selection-sep {
-    width: 1px;
-    height: 14px;
-    background: var(--border);
   }
 
   .selection-spinner {
@@ -1675,6 +1759,19 @@
   @keyframes pulse {
     50% {
       opacity: 0.35;
+    }
+  }
+
+  @keyframes selection-tools-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .selection-tools,
+    .spin {
+      animation: none;
     }
   }
 </style>

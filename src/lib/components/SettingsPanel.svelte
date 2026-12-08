@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Download, ExternalLink, RefreshCw, Upload } from '@lucide/svelte';
   import { ai } from '$lib/ai-state.svelte';
-  import { isTauri, openExternal, openTextFile, saveTextAs } from '$lib/native';
+  import { openExternal, openTextFile, saveTextAs } from '$lib/native';
   import { updates } from '$lib/updates.svelte';
   import { store } from '$lib/workspace.svelte';
   import { formatDateTime } from '$lib/utils';
@@ -9,8 +9,6 @@
   import Segmented from './ui/Segmented.svelte';
   import Sheet from './ui/Sheet.svelte';
   import Switch from './ui/Switch.svelte';
-
-  let backupInput = $state<HTMLInputElement | null>(null);
 
   const accents: { value: typeof store.data.accent; label: string; color: string }[] = [
     { value: 'verde', label: 'Verde', color: '#1f6449' },
@@ -38,20 +36,8 @@
   }
 
   async function pickBackup() {
-    if (isTauri) {
-      const file = await openTextFile();
-      if (file) await store.importJson(file.contents);
-      return;
-    }
-    backupInput?.click();
-  }
-
-  async function onBackupFile(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    await store.importJson(await file.text());
+    const file = await openTextFile();
+    if (file) await store.importJson(file.contents);
   }
 
   async function setAiEnabled(value: boolean) {
@@ -174,7 +160,6 @@
       <Button variant="outline" size="sm" onclick={pickBackup}>
         <Upload size={13} strokeWidth={1.8} /> Restaurar arquivo
       </Button>
-      <input bind:this={backupInput} type="file" accept="application/json,.json" hidden onchange={onBackupFile} />
     </div>
     {#if store.data.backup.lastAt}
       <p class="hint">Último backup: {formatDateTime(store.data.backup.lastAt)}</p>
@@ -200,13 +185,11 @@
           Não foi possível verificar agora.
         {:else if updates.checked}
           Você está na versão mais recente.
-        {:else if isTauri}
-          Verificação automática ao abrir.
         {:else}
-          Atualização automática no desktop.
+          Verificação automática ao abrir.
         {/if}
       </span>
-      {#if isTauri && !updates.installing}
+      {#if !updates.installing}
         <button type="button" class="refresh" title="Verificar de novo" onclick={checkUpdates} disabled={updates.checking}>
           <span class="refresh-icon" data-busy={updates.checking}>
             <RefreshCw size={12} strokeWidth={1.8} />
@@ -218,36 +201,27 @@
       <p class="hint">Sem conexão com o GitHub? Baixe a versão mais recente manualmente.</p>
     {/if}
     <div class="actions">
-      {#if isTauri}
-        {#if updates.available}
-          <Button variant="primary" size="sm" onclick={installUpdate} disabled={updates.installing}>
-            <Download size={13} strokeWidth={1.8} /> Atualizar agora
-          </Button>
-        {:else}
-          <Button variant="outline" size="sm" onclick={checkUpdates} disabled={updates.checking || updates.installing}>
-            <RefreshCw size={13} strokeWidth={1.8} /> Verificar atualizações
-          </Button>
-        {/if}
+      {#if updates.available}
+        <Button variant="primary" size="sm" onclick={installUpdate} disabled={updates.installing}>
+          <Download size={13} strokeWidth={1.8} /> Atualizar agora
+        </Button>
       {:else}
-        <Button variant="outline" size="sm" onclick={() => updates.openReleases()}>
-          <ExternalLink size={13} strokeWidth={1.8} /> Abrir releases
+        <Button variant="outline" size="sm" onclick={checkUpdates} disabled={updates.checking || updates.installing}>
+          <RefreshCw size={13} strokeWidth={1.8} /> Verificar atualizações
         </Button>
       {/if}
     </div>
-    {#if isTauri}
-      <div class="links">
-        <button type="button" class="link" onclick={() => updates.openReleases()}>
-          <ExternalLink size={12} strokeWidth={1.7} /> Ver releases no GitHub
-        </button>
-      </div>
-    {/if}
+    <div class="links">
+      <button type="button" class="link" onclick={() => updates.openReleases()}>
+        <ExternalLink size={12} strokeWidth={1.7} /> Ver releases no GitHub
+      </button>
+    </div>
   </section>
 
   <section class="block">
     <h3>Sobre</h3>
     <p class="hint">
-      Open Winlin Prompt — interface Svelte 5 com núcleo em Rust (Tauri v2).
-      A mesma interface roda como site.
+      Open Winlin Prompt — interface Svelte 5 com núcleo em Rust (Tauri v2), para Windows e Linux.
     </p>
     <div class="links">
       <button type="button" class="link" onclick={() => openExternal('https://pedronunes0z.github.io/open-winlin-prompt/')}>

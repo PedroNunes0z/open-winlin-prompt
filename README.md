@@ -26,11 +26,11 @@
 
 O **Open Winlin Prompt** é um aplicativo de desktop para criar, organizar e revisar arquivos de texto. Cada arquivo pode ser `.md`, `.txt`, `.csv`, `.json`, `.xml` ou `.yaml`, e o editor adapta a visualização ao formato. Ele roda em **Tauri v2**: a interface é web (Svelte 5 + TypeScript) e o que precisa do sistema — gravar arquivos, abrir diálogos, chamar o Ollama — é feito em **Rust**, direto na máquina.
 
-A mesma interface também abre no navegador (`npm run dev`), sem empacotamento — útil para testar a interface sem compilar o aplicativo.
+O aplicativo é só para **desktop (Windows e Linux)**.
 
 **Por que Tauri:** o aplicativo usa a WebView do sistema (WebView2 no Windows, WebKitGTK no Linux) em vez de embutir um navegador inteiro. O binário fica pequeno e o consumo de memória é baixo, sem abrir mão de uma interface moderna.
 
-> O backup em nuvem foi removido. Agora o backup é um **`.json` local**, além do arquivo do workspace; Backups antigos do app no navegador continuam sendo importados.
+> O backup em nuvem foi removido. Agora o backup é um **`.json` local**, além do arquivo do workspace; Backups antigos continuam sendo importados.
 
 ## Recursos
 
@@ -46,10 +46,10 @@ A mesma interface também abre no navegador (`npm run dev`), sem empacotamento �
 - **Notas e lembretes** — folhas pautadas com cor de papel e data/hora de lembrete;
 - **Sugestões de palavras** — o editor aprende as palavras mais usadas em `word-frequency.json` e completa o que você está digitando; `Tab` aceita, `Esc` fecha;
 - **Arquivos por projeto** — no desktop, cada projeto ganha uma pasta em `projects/` com os arquivos de texto, notas em Markdown, `projeto.json` e versões anteriores em `historico/`;
-- **IA local opcional** — sugestões de continuação (`Ctrl+Espaço`), além de *Reduzir*, *Aumentar* e *Corrigir gramática* sobre o texto selecionado;
+- **IA local opcional** — sugestões de continuação (`Ctrl+Espaço`), além de *Reduzir*, *Aumentar* e *Gramática* sobre o texto selecionado, com a barra aparecendo junto da seleção;
 - **Temas claro e escuro** com seis cores de destaque, sem glassmorphism (funciona bem também em WebKitGTK/Wayland);
 - **Layout responsivo** — barra de título, de formatação e painéis se ajustam a janelas estreitas;
-- **Workspace salvo automaticamente** — em arquivo no desktop, no `localStorage` na web, com exportar/restaurar em `.json`.
+- **Workspace salvo automaticamente** em arquivo no desktop, com exportar/restaurar em `.json`.
 
 ## Tecnologias
 
@@ -64,19 +64,17 @@ A mesma interface também abre no navegador (`npm run dev`), sem empacotamento �
 | Anexos e exportação | `mammoth` (DOCX), `@e965/xlsx` (XLSX), `epubjs` (EPUB), `jszip` (ZIP), `pdfjs-dist` (PDF), `mermaid` (diagramas) |
 | IA local | [Ollama](https://ollama.com/) — modelo padrão `qwen2.5-coder:1.5b` |
 
-## Rodando no navegador (web)
+## Desenvolvimento
 
 Requer Node.js 20+.
 
 ```bash
 npm install
-npm run dev          # http://127.0.0.1:1420
-npm run build        # gera dist/
-npm run preview      # serve o dist/
 npm run check        # svelte-check (tipos e acessibilidade)
+npm run build        # gera dist/
 ```
 
-Na web não existe acesso ao sistema: os dados ficam no `localStorage`, arquivos são baixados e as sugestões usam o Ollama via `http://127.0.0.1:11434` (é preciso liberar a origem no Ollama).
+Os comandos do Vite (`npm run dev`, `npm run preview`) servem só para inspecionar a interface: sem o shell do Tauri não há acesso ao sistema, e o aplicativo não funciona no navegador.
 
 ## Rodando como aplicativo (desktop)
 
@@ -113,7 +111,7 @@ O build produz `.msi`/`.exe` (NSIS) no Windows e `.deb`/`.AppImage` no Linux. Os
 
 - Selecione um trecho no editor para usar **Reduzir**, **Aumentar** ou **Corrigir gramática**.
 - **Configurações** (engrenagem) reúnem tema, cor de destaque, IA local e backup.
-- A barra de título é própria (`data-tauri-drag-region`), com minimizar, maximizar e fechar; no navegador ela aparece sem os controles de janela.
+- A barra de título é própria (`data-tauri-drag-region`), com minimizar, maximizar e fechar.
 
 ## IA local (Ollama)
 
@@ -141,7 +139,7 @@ projects/Meu-projeto-1a2b3c4d/
 └── LEIA-ME.txt
 ```
 
-O botão **Pasta do projeto** (barra lateral) abre a pasta do projeto ativo; **Pasta de dados** abre a raiz. A versão web mantém workspace e palavras no `localStorage` e não cria pastas.
+O botão **Pasta do projeto** (barra lateral) abre a pasta do projeto ativo; **Pasta de dados** abre a raiz.
 
 ## Estrutura do projeto
 
@@ -155,7 +153,7 @@ open-winlin-prompt/
 │   └── lib/
 │       ├── workspace.svelte.ts     # estado reativo + persistência
 │       ├── wordbook.svelte.ts      # palavras frequentes e sugestões
-│       ├── native.ts               # ponte Tauri ↔ navegador
+│       ├── native.ts               # ponte com o Tauri (comandos do Rust)
 │       ├── markdown.ts             # GFM, realce, KaTeX e sanitização
 │       ├── formats.ts              # tipos de arquivo, validação e parsers
 │       ├── highlight.ts            # instância compartilhada do highlight.js

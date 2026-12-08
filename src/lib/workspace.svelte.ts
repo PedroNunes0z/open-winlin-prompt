@@ -26,9 +26,6 @@ import { isTextFileName, joinPath, mimeFromName, nowIso, uid } from './utils';
 import * as native from './native';
 import { wordbook } from './wordbook.svelte';
 
-const STORAGE_KEY = 'open-winlin-prompt.workspace.v2';
-const LEGACY_KEY = 'open-winlin-prompt.workspace.v1';
-
 export type SaveState = 'saved' | 'saving' | 'error';
 export interface Toast {
   id: number;
@@ -132,15 +129,9 @@ class WorkspaceStore {
 
   async init(): Promise<void> {
     try {
-      if (native.isTauri) {
-        const raw = await native.loadWorkspaceRaw();
-        this.data = raw ? normalizeWorkspace(JSON.parse(raw)) : createSeedWorkspace();
-        if (!raw) await native.saveWorkspaceRaw(JSON.stringify(this.data));
-      } else {
-        const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_KEY);
-        this.data = raw ? normalizeWorkspace(JSON.parse(raw)) : createSeedWorkspace();
-        if (!raw) localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
-      }
+      const raw = await native.loadWorkspaceRaw();
+      this.data = raw ? normalizeWorkspace(JSON.parse(raw)) : createSeedWorkspace();
+      if (!raw) await native.saveWorkspaceRaw(JSON.stringify(this.data));
     } catch (error) {
       console.error('Não foi possível carregar o workspace:', error);
       this.notify('O workspace salvo não pôde ser lido. Começamos com um exemplo.', 'error');
@@ -148,10 +139,8 @@ class WorkspaceStore {
     } finally {
       await wordbook.init(this.data.projects);
       this.loaded = true;
-      if (native.isTauri) {
-        await this.syncProjectFiles();
-        if (this.project.folder) void this.refreshFolder();
-      }
+      await this.syncProjectFiles();
+      if (this.project.folder) void this.refreshFolder();
     }
   }
 
@@ -166,11 +155,10 @@ class WorkspaceStore {
     if (this.#saveTimer) clearTimeout(this.#saveTimer);
     try {
       const json = JSON.stringify(this.data);
-      if (native.isTauri) await native.saveWorkspaceRaw(json);
-      else localStorage.setItem(STORAGE_KEY, json);
+      await native.saveWorkspaceRaw(json);
       this.saveState = 'saved';
       wordbook.refresh(this.data.projects);
-      if (native.isTauri) void this.syncProjectFiles();
+      void this.syncProjectFiles();
     } catch (error) {
       console.error('Falha ao salvar:', error);
       this.saveState = 'error';
@@ -260,7 +248,7 @@ class WorkspaceStore {
 
   async refreshFolder(): Promise<void> {
     const folder = this.project.folder;
-    if (!folder || !native.isTauri) return;
+    if (!folder) return;
     try {
       this.project.files = await native.listFolderFiles(folder);
       this.save();
@@ -272,7 +260,6 @@ class WorkspaceStore {
 
   /** Cria/atualiza a pasta real do projeto: prompts, notas e histórico. */
   async syncProjectFiles(): Promise<void> {
-    if (!native.isTauri) return;
     if (this.#syncingProjects) {
       this.#syncQueued = true;
       return;
@@ -342,7 +329,6 @@ class WorkspaceStore {
   }
 
   async revealProjectStorage(): Promise<void> {
-    if (!native.isTauri) return;
     if (!this.project.storagePath) await this.syncProjectFiles();
     const path = this.project.storagePath;
     if (path) await native.revealPath(path);

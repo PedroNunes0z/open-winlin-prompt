@@ -1,7 +1,6 @@
 import * as native from './native';
 import type { Project } from './types';
 
-const STORAGE_KEY = 'open-winlin-prompt.words.v1';
 const MAX_WORDS = 1200;
 
 export interface WordEntry {
@@ -76,9 +75,7 @@ class Wordbook {
   /** Carrega o arquivo e soma o conteúdo atual sem apagar o vocabulário antigo. */
   async init(projects: Project[]): Promise<void> {
     try {
-      const raw = native.isTauri
-        ? await native.loadWordbookRaw()
-        : localStorage.getItem(STORAGE_KEY);
+      const raw = await native.loadWordbookRaw();
       const merged = new Map(parse(raw).map((entry) => [wordKey(entry.word), entry]));
       this.#merge(projects, merged);
       this.entries = [...merged.values()]
@@ -132,8 +129,7 @@ class Wordbook {
     };
     try {
       const json = JSON.stringify(payload, null, 2);
-      if (native.isTauri) await native.saveWordbookRaw(json);
-      else localStorage.setItem(STORAGE_KEY, json);
+      await native.saveWordbookRaw(json);
     } catch (error) {
       console.error('Não foi possível salvar as palavras frequentes:', error);
     }

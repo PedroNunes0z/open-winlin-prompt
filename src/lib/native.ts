@@ -1,19 +1,30 @@
 /**
  * Ponte única entre a interface e o sistema.
- * No desktop (Tauri v2) quem responde é o Rust; no navegador as mesmas
- * funções caem para APIs web, para o site continuar funcionando.
+ * O aplicativo é só para desktop (Windows e Linux) e quem responde é o Rust.
+ * A interface Vite não tem mais versão para navegador; quando a ponte não está
+ * disponível (`npm run dev` fora do Tauri) as funções falham de forma silenciosa.
  */
 
 import { isTextFileName } from './utils';
 
+type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+
+let invokePromise: Promise<Invoke> | null = null;
+
+/** A ponte só existe dentro do aplicativo; no navegador não há o que chamar. */
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-const OLLAMA = 'http://127.0.0.1:11434';
+function loadInvoke(): Promise<Invoke> {
+  invokePromise ??= import('@tauri-apps/api/core').then((module) => module.invoke as Invoke);
+  return invokePromise;
+}
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  const { invoke: call } = await import('@tauri-apps/api/core');
+  if (!isTauri) throw new Error('Este recurso só existe no aplicativo de desktop.');
+  const call = await loadInvoke();
   return call<T>(cmd, args);
 }
+
 
 /* ---------------- workspace ---------------- */
 
@@ -83,16 +94,7 @@ export async function deleteProjectFolder(path: string): Promise<void> {
 /* ---------------- arquivos ---------------- */
 
 export async function saveTextAs(contents: string, defaultName: string): Promise<string | null> {
-  if (!isTauri) {
-    const blob = new Blob([contents], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = defaultName;
-    link.click();
-    URL.revokeObjectURL(url);
-    return defaultName;
-  }
+  if (!isTauri) return null;
   const { save } = await import('@tauri-apps/plugin-dialog');
   const extension = defaultName.split('.').pop() || 'txt';
   const path = await save({
@@ -103,6 +105,7 @@ export async function saveTextAs(contents: string, defaultName: string): Promise
   await invoke('write_text_file', { path, contents });
   return path;
 }
+
 
 export async function openTextFile(): Promise<{ path: string; contents: string } | null> {
   if (!isTauri) return null;
@@ -120,8 +123,7 @@ export async function openTextFile(): Promise<{ path: string; contents: string }
 export async function revealProjectFolder(): Promise<void> {
   if (!isTauri) return;
   const path = await invoke<string>('storage_dir');
-  const { revealItemInDir } = await import('@tauri-apps/plugin-opener');
-  await revealItemInDir(path);
+  await invoke('reveal_in_explorer', { path });
 }
 
 /** Escolhe uma pasta no disco para o projeto acompanhar. */
@@ -173,25 +175,32 @@ export async function pickFilesFromDisk(): Promise<DiskFile[]> {
 /** Mostra um caminho qualquer no explorador de arquivos. */
 export async function revealPath(path: string): Promise<void> {
   if (!isTauri || !path) return;
-  const { revealItemInDir } = await import('@tauri-apps/plugin-opener');
-  await revealItemInDir(path);
+  await invoke('reveal_in_explorer', { path });
 }
 
 /** Abre um arquivo no aplicativo padrão do sistema. */
 export async function openPath(path: string): Promise<void> {
   if (!isTauri || !path) return;
-  const { openPath: openWithSystem } = await import('@tauri-apps/plugin-opener');
-  await openWithSystem(path);
+  await invoke('open_with_system', { path });
+}
+
+/**
+ * O endereço salvo na biblioteca pode vir sem esquema (`exemplo.com`) ou sem
+ * `www`; o sistema precisa de uma URL completa para abrir no navegador.
+ */
+export function normalizeExternalUrl(raw: string): string {
+  const value = raw.trim();
+  if (!value) return '';
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return value;
+  /* Endereços digitados sem esquema são tratados como site. */
+  return `https://${value.replace(/^\/+/, '')}`;
 }
 
 export async function openExternal(url: string): Promise<void> {
-  if (!url) return;
-  if (!isTauri) {
-    window.open(url, '_blank', 'noopener,noreferrer');
-    return;
-  }
+  const target = normalizeExternalUrl(url);
+  if (!target || !isTauri) return;
   const { openUrl } = await import('@tauri-apps/plugin-opener');
-  await openUrl(url);
+  await openUrl(target);
 }
 
 /* ---------------- janela (barra de título própria) ---------------- */
@@ -233,21 +242,12 @@ export interface AiStatus {
 }
 
 export async function aiStatus(): Promise<AiStatus> {
-  if (isTauri) {
-    try {
-      const models = await invoke<string[]>('ai_status');
-      return { running: true, models };
-    } catch (error) {
-      return { running: false, models: [], detail: String(error) };
-    }
-  }
+  if (!isTauri) return { running: false, models: [], detail: 'A IA local só existe no aplicativo.' };
   try {
-    const response = await fetch(`${OLLAMA}/api/tags`, { signal: AbortSignal.timeout(2500) });
-    if (!response.ok) return { running: false, models: [] };
-    const payload = (await response.json()) as { models?: { name: string }[] };
-    return { running: true, models: (payload.models ?? []).map((model) => model.name) };
-  } catch {
-    return { running: false, models: [] };
+    const models = await invoke<string[]>('ai_status');
+    return { running: true, models };
+  } catch (error) {
+    return { running: false, models: [], detail: String(error) };
   }
 }
 
@@ -260,30 +260,12 @@ export interface GenerateOptions {
 }
 
 export async function aiGenerate(options: GenerateOptions): Promise<string> {
-  if (isTauri) {
-    return invoke<string>('ai_generate', {
-      model: options.model,
-      prompt: options.prompt,
-      system: options.system ?? '',
-      maxTokens: options.maxTokens ?? 180,
-      temperature: options.temperature ?? 0.5,
-    });
-  }
-  const response = await fetch(`${OLLAMA}/api/generate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: options.model,
-      prompt: options.prompt,
-      system: options.system ?? '',
-      stream: false,
-      options: {
-        num_predict: options.maxTokens ?? 180,
-        temperature: options.temperature ?? 0.5,
-      },
-    }),
+  return invoke<string>('ai_generate', {
+    model: options.model,
+    prompt: options.prompt,
+    system: options.system ?? '',
+    maxTokens: options.maxTokens ?? 180,
+    temperature: options.temperature ?? 0.5,
   });
-  if (!response.ok) throw new Error(`O Ollama respondeu ${response.status}`);
-  const payload = (await response.json()) as { response?: string };
-  return (payload.response ?? '').trim();
 }
+

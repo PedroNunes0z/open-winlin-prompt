@@ -65,7 +65,7 @@
           <a href="#dados">Dados no computador</a>
           <a href="#backup">Backup</a>
           <a href="#ia">IA local</a>
-          <a href="#web">Versão web</a>
+          <a href="#armazenamento">Armazenamento local</a>
           <a href="#site">Este site</a>
           <a href="#terceiros">Terceiros</a>
           <a href="#direitos">Seus direitos</a>
@@ -121,10 +121,10 @@
           <p>As sugestões podem ser desligadas nas configurações do app. Sem o Ollama, editor, prévia, biblioteca, quadro, notas e backup continuam funcionando. Respostas de modelos podem estar erradas; revise antes de usar.</p>
         </section>
 
-        <section id="web">
-          <h2>Versão web</h2>
-          <p>A interface também pode rodar no navegador, quando o projeto é executado dessa forma. Nesse caso, o workspace inteiro fica no <code>localStorage</code> do navegador, na chave <code>open-winlin-prompt.workspace.v2</code>. As palavras aprendidas ficam na chave <code>open-winlin-prompt.words.v1</code>. Não há servidor do projeto no meio.</p>
-          <p>Limpar os dados do site ou do navegador apaga esse workspace e as palavras aprendidas. O backup JSON é a forma de levar o conteúdo para outro navegador ou computador, mas não inclui a lista de palavras. O site institucional não usa esse armazenamento.</p>
+        <section id="armazenamento">
+          <h2>Armazenamento local</h2>
+          <p>O workspace inteiro fica em <code>workspace.json</code> na pasta de dados do aplicativo, junto com as palavras aprendidas em <code>word-frequency.json</code> e as pastas dos projetos. Não há servidor do projeto no meio.</p>
+          <p>Apagar a pasta de dados apaga esse workspace e as palavras aprendidas. O backup JSON é a forma de levar o conteúdo para outro computador, mas não inclui a lista de palavras. O site institucional não usa esse armazenamento.</p>
         </section>
 
         <section id="site">

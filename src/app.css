@@ -155,9 +155,24 @@
     -webkit-user-select: none;
   }
 
+  /* O aplicativo inteiro é clicável: o ponteiro de mão aparece no que age. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='option'],
+  [role='menuitem'],
+  summary,
+  label[for],
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled='true'] {
+    cursor: default;
+  }
+
   button {
     font: inherit;
-    cursor: default;
   }
 
   input,
@@ -455,6 +470,7 @@
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 .doc strong {
@@ -583,7 +599,7 @@
   background-position: center;
   background-size: 11px 11px;
   box-shadow: inset 0 1px 2px rgb(24 28 22 / 0.06);
-  cursor: default;
+  cursor: pointer;
   transition:
     background-color 140ms ease,
     border-color 140ms ease,

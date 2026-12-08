@@ -19,13 +19,12 @@
   import { clickOutside } from '$lib/actions';
   import { fileKind, stripFileExtension } from '$lib/formats';
   import { modals, type LibraryKind } from '$lib/modals.svelte';
-  import { isTauri, openExternal, pickFolderPath, revealPath, revealProjectFolder } from '$lib/native';
+  import { openExternal, normalizeExternalUrl, pickFolderPath, revealPath, revealProjectFolder } from '$lib/native';
   import { store } from '$lib/workspace.svelte';
   import { formatBytes } from '$lib/utils';
   import AttachmentThumb from './AttachmentThumb.svelte';
   import FileKindBadge from './FileKindBadge.svelte';
 
-  let fileInput = $state<HTMLInputElement | null>(null);
   let libraryMenuOpen = $state(false);
   let dragDepth = $state(0);
 
@@ -36,13 +35,6 @@
     { id: 'website', label: 'Site', icon: Globe },
   ];
   const storagePercent = $derived(Math.min(100, (store.storageBytes / (5 * 1024 * 1024)) * 100));
-
-  async function handleFiles(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    const files = Array.from(input.files ?? []);
-    if (files.length) await store.addAttachments(files);
-    input.value = '';
-  }
 
   function hasFiles(event: DragEvent): boolean {
     return Array.from(event.dataTransfer?.types ?? []).includes('Files');
@@ -92,6 +84,20 @@
     const folder = await pickFolderPath();
     if (folder) await store.setFolder(folder);
   }
+
+  /** Abre um item da biblioteca e avisa quando o endereço não serve. */
+  async function openLink(url: string, label: string) {
+    if (!normalizeExternalUrl(url)) {
+      store.notify(`"${label}" está sem endereço. Edite o item na biblioteca.`, 'error');
+      return;
+    }
+    try {
+      await openExternal(url);
+    } catch (error) {
+      console.error(error);
+      store.notify(`Não foi possível abrir "${label}" no navegador.`, 'error');
+    }
+  }
 </script>
 
 <aside class="sidebar app-chrome" onpaste={onPaste}>
@@ -112,9 +118,8 @@
     </div>
   </div>
 
-  {#if project.folder || isTauri}
+  {#if project.folder}
     <div class="folder-line">
-      {#if project.folder}
       <button
         type="button"
         class="folder-chip"
@@ -142,17 +147,18 @@
       >
         <X size={11} strokeWidth={1.8} />
       </button>
-      {:else}
-        <button
-          type="button"
-          class="folder-chip folder-chip--empty"
-          title="Apontar a pasta do projeto para referenciar os arquivos dela com @"
-          onclick={() => void pickFolder()}
-        >
-          <FolderPlus size={11} strokeWidth={1.8} />
-          <span class="folder-label">Pasta de referência</span>
-        </button>
-      {/if}
+    </div>
+  {:else}
+    <div class="folder-line">
+      <button
+        type="button"
+        class="folder-chip folder-chip--empty"
+        title="Apontar a pasta do projeto para referenciar os arquivos dela com @"
+        onclick={() => void pickFolder()}
+      >
+        <FolderPlus size={11} strokeWidth={1.8} />
+        <span class="folder-label">Pasta de referência</span>
+      </button>
     </div>
   {/if}
 
@@ -250,18 +256,10 @@
           type="button"
           class="icon-btn"
           title="Anexar arquivos"
-          onclick={() => (isTauri ? void store.addAttachmentsFromDisk() : fileInput?.click())}
+          onclick={() => void store.addAttachmentsFromDisk()}
         >
           <Plus size={13} strokeWidth={2} />
         </button>
-        <input
-          bind:this={fileInput}
-          type="file"
-          multiple
-          hidden
-          onchange={handleFiles}
-          accept="text/*,image/*,audio/*,video/*,.pdf,.json,.md,.csv,.txt,.xml,.yaml,.yml,.docx,.xlsx,.xls,.epub,.zip"
-        />
       </div>
       {#if project.attachments.length === 0}
         <p class="empty-hint">
@@ -347,7 +345,7 @@
               type="button"
               class="row-main"
               title={api.baseUrl || api.provider}
-              onclick={() => openExternal(api.siteUrl || api.baseUrl)}
+              onclick={() => openLink(api.siteUrl || api.baseUrl, api.provider)}
             >
               <span class="row-name">{api.provider}</span>
               <span class="row-out"><ExternalLink size={11} strokeWidth={1.6} /></span>
@@ -374,7 +372,7 @@
       <ul class="list list--tight">
         {#each project.ides as ide (ide.id)}
           <li class="row">
-            <button type="button" class="row-main" title={ide.siteUrl} onclick={() => openExternal(ide.siteUrl)}>
+            <button type="button" class="row-main" title={ide.siteUrl} onclick={() => openLink(ide.siteUrl, ide.name)}>
               <span class="row-name">{ide.name}</span>
               <span class="row-out"><ExternalLink size={11} strokeWidth={1.6} /></span>
             </button>
@@ -400,7 +398,7 @@
       <ul class="list list--tight">
         {#each project.websites as site (site.id)}
           <li class="row">
-            <button type="button" class="row-main" title={site.siteUrl} onclick={() => openExternal(site.siteUrl)}>
+            <button type="button" class="row-main" title={site.siteUrl} onclick={() => openLink(site.siteUrl, site.name)}>
               <span class="row-name">{site.name}</span>
               <span class="row-out"><ExternalLink size={11} strokeWidth={1.6} /></span>
             </button>
@@ -429,23 +427,19 @@
       <div class="storage-fill" style:width={`${Math.max(1.5, storagePercent)}%`}></div>
     </div>
     <div class="foot-actions">
-      {#if isTauri}
-        {#if project.storagePath}
-          <button
-            type="button"
-            class="link-btn"
-            title={project.storagePath}
-            onclick={() => void store.revealProjectStorage()}
-          >
-            <FolderOpen size={12} strokeWidth={1.7} /> Pasta do projeto
-          </button>
-        {/if}
-        <button type="button" class="link-btn" onclick={() => revealProjectFolder()}>
-          <FolderOpen size={12} strokeWidth={1.7} /> Pasta de dados
+      {#if project.storagePath}
+        <button
+          type="button"
+          class="link-btn"
+          title={project.storagePath}
+          onclick={() => void store.revealProjectStorage()}
+        >
+          <FolderOpen size={12} strokeWidth={1.7} /> Pasta do projeto
         </button>
-      {:else}
-        <span class="foot-note">Versão web · dados no navegador</span>
       {/if}
+      <button type="button" class="link-btn" onclick={() => revealProjectFolder()}>
+        <FolderOpen size={12} strokeWidth={1.7} /> Pasta de dados
+      </button>
       <button
         type="button"
         class="link-btn"
@@ -906,10 +900,5 @@
 
   .link-btn:hover {
     color: var(--accent);
-  }
-
-  .foot-note {
-    font-size: 10.5px;
-    color: var(--muted-foreground);
   }
 </style>

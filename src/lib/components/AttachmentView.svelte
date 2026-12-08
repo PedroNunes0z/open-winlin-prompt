@@ -2,7 +2,7 @@
   import { Download, ExternalLink, FileText } from '@lucide/svelte';
   import { openPath, saveTextAs } from '$lib/native';
   import { store } from '$lib/workspace.svelte';
-  import { formatBytes, mimeFromName } from '$lib/utils';
+  import { base64ToArrayBuffer, attachmentDataUrl, formatBytes, mimeFromName } from '$lib/utils';
   import Button from './ui/Button.svelte';
   import DocxPreview from './preview/DocxPreview.svelte';
   import EpubPreview from './preview/EpubPreview.svelte';
@@ -68,23 +68,29 @@
   }
 
   const dataUrl = $derived(
-    attachment?.binary && attachment ? `data:${mime};base64,${attachment.data}` : '',
+    attachment?.binary && attachment ? attachmentDataUrl(mime, attachment.data) : '',
   );
+
+  /*
+   * Aviso do rodapé quando nada pode ser desenhado. Quando o tipo era para
+   * funcionar (imagem, áudio, vídeo), o problema é o arquivo, não o formato —
+   * a mensagem precisa dizer isso em vez de culpar o formato.
+   */
+  const fallbackMessage = $derived.by(() => {
+    if (mime.startsWith('image/')) return 'Não foi possível desenhar esta imagem. Baixe para abrir no sistema.';
+    if (mime.startsWith('video/')) return 'Não foi possível reproduzir este vídeo. Baixe para abrir no sistema.';
+    if (mime.startsWith('audio/')) return 'Não foi possível reproduzir este áudio. Baixe para abrir no sistema.';
+    return 'Pré-visualização não disponível para este formato. Baixe para abrir no sistema.';
+  });
 
   let objectUrl = $state('');
 
-  function base64ToBuffer(base64: string): ArrayBuffer {
-    const binary = atob(base64);
-    const buffer = new ArrayBuffer(binary.length);
-    const bytes = new Uint8Array(buffer);
-    for (let index = 0; index < binary.length; index += 1) {
-      bytes[index] = binary.charCodeAt(index);
-    }
-    return buffer;
-  }
-
-  // Blob em vez de data URL: o visualizador de PDF do Chromium e os
-  // controles de mídia funcionam melhor com um endereço de objeto.
+  /*
+   * Blob em vez de data URL: o visualizador de PDF do Chromium e os controles
+   * de mídia funcionam melhor com um endereço de objeto. O base64 pode chegar
+   * com prefixo de data URL ou quebrado em linhas (anexos antigos e os que vêm
+   * do disco); `base64ToArrayBuffer` limpa antes de decodificar.
+   */
   $effect(() => {
     const item = attachment;
     const type = mime;
@@ -98,7 +104,7 @@
     }
 
     const blob = item.binary
-      ? new Blob([base64ToBuffer(item.data)], { type: type || 'application/octet-stream' })
+      ? new Blob([base64ToArrayBuffer(item.data)], { type: type || 'application/octet-stream' })
       : new Blob([item.data], { type });
 
     const url = URL.createObjectURL(blob);
@@ -109,6 +115,7 @@
       if (objectUrl === url) objectUrl = '';
     };
   });
+
 
   async function download() {
     if (!attachment) return;
@@ -123,7 +130,16 @@
   }
 
   async function openInSystem() {
-    if (attachment?.path) await openPath(attachment.path);
+    if (!attachment?.path) return;
+    try {
+      await openPath(attachment.path);
+    } catch (error) {
+      console.error(error);
+      store.notify(
+        typeof error === 'string' ? error : 'Não foi possível abrir o arquivo no sistema.',
+        'error',
+      );
+    }
   }
 </script>
 
@@ -182,7 +198,7 @@
         <PdfPreview data={attachment.data} name={attachment.name} />
       {:else if attachment.binary}
         <div class="pdf-card">
-          <p>Pré-visualização não disponível para este formato. Baixe para abrir no sistema.</p>
+          <p>{fallbackMessage}</p>
           <div class="pdf-actions">
             <Button variant="outline" size="sm" onclick={download}>Baixar arquivo</Button>
             {#if attachment.path}

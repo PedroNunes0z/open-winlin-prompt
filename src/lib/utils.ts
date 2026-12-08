@@ -60,9 +60,21 @@ export function mimeFromName(name: string): string {
   return MIME_BY_EXTENSION[extension] ?? '';
 }
 
-/** Converte o base64 guardado nos anexos em bytes, sem passar por fetch. */
+/**
+ * Converte o base64 guardado nos anexos em bytes, sem passar por fetch.
+ *
+ * Anexos antigos e os que vêm do disco podem chegar sujos: com o prefixo de
+ * data URL (`data:image/png;base64,…`), quebrados em linhas ou com espaços.
+ * `atob` estoura nesses casos, e a prévia caía no aviso de formato não
+ * suportado — então a limpeza acontece antes de decodificar.
+ */
 export function base64ToBytes(base64: string): Uint8Array {
-  const binary = atob(base64);
+  const clean = base64
+    .trim()
+    .replace(/^data:[^,]*,/i, '')
+    .replace(/\s+/g, '')
+    .replace(/=+$/, '');
+  const binary = atob(clean);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) {
     bytes[index] = binary.charCodeAt(index);
@@ -73,6 +85,18 @@ export function base64ToBytes(base64: string): Uint8Array {
 export function base64ToArrayBuffer(base64: string): ArrayBuffer {
   const bytes = base64ToBytes(base64);
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+
+/**
+ * Data URL limpa para um anexo. O base64 gravado pode vir com prefixo de data
+ * URL ou quebrado em linhas; sem a limpeza o navegador recusa o endereço.
+ */
+export function attachmentDataUrl(mime: string, data: string): string {
+  const clean = data
+    .trim()
+    .replace(/^data:[^,]*,/i, '')
+    .replace(/\s+/g, '');
+  return `data:${mime};base64,${clean}`;
 }
 
 /** Junta pasta e caminho relativo no separador do sistema. */

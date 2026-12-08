@@ -1,53 +1,35 @@
-**Busca, anexos e ferramentas por formato**
+**Correções na prévia de anexos, nos links da biblioteca e na seleção de texto**
 
-Esta versão reúne o trabalho de edição do dia a dia: encontrar e trocar texto, trazer arquivos para perto do que você escreve, ler formatos de escritório sem sair da janela e conferir dados com mais cuidado.
+Versão de manutenção: conserta o que não abria e reorganiza os controles que aparecem sobre o texto.
 
-### Busca no editor
+### Anexos
 
-- **Ctrl+F** abre a busca com contagem de ocorrências (`1/3`) e navegação entre elas.
-- **Ctrl+H** acrescenta o campo de substituição, com **Substituir** (uma ocorrência) e **Tudo**.
-- Opção de diferenciar maiúsculas de minúsculas, e **Esc** fecha o painel devolvendo o foco ao texto.
-- **Ctrl+G** vai direto para uma linha; números fora do intervalo são ajustados para o começo ou o fim do arquivo.
+- **Imagem, PDF, áudio e vídeo voltam a aparecer.** O conteúdo guardado em base64 podia chegar com o prefixo de data URL ou quebrado em linhas (anexos antigos e arquivos lidos do disco); na hora de decodificar isso falhava e a prévia mostrava "Pré-visualização não disponível para este formato". Agora o texto é limpo antes de decodificar, o que vale também para DOCX, XLSX, EPUB e ZIP.
+- A miniatura da barra lateral e o download usam o mesmo tratamento, sem endereço inválido.
+- Quando nada pode ser desenhado, o aviso fala do arquivo (imagem, áudio ou vídeo) em vez de culpar o formato.
 
-### Anexos mais fáceis
+### Biblioteca
 
-- Arraste e solte arquivos na barra lateral ou na área de anexos, com o aviso "Solte para anexar" enquanto o arquivo está sobre a janela.
-- **Ctrl+V** cola uma imagem da área de transferência direto no projeto.
-- Cada anexo ganhou miniatura: imagem aparece em miniatura, e os outros formatos têm ícone e extensão.
-- O cabeçalho da prévia mostra o tipo em português ("Documento do Word", "Planilha do Excel") em vez do identificador técnico.
+- **Clicar em um site, IDE ou API abre o navegador do sistema.** A permissão de abrir endereços estava sem escopo, então o Tauri recusava todos os links.
+- Endereços salvos sem `https://` são completados automaticamente, e um link que não abre agora mostra um aviso em vez de não fazer nada.
+- **Abrir no sistema** (anexos) e os botões de pasta passam pelo Rust, sem depender do escopo de caminhos.
 
-### Prévia de formatos de escritório
+### Seleção no editor
 
-- **DOCX** com títulos, negrito, listas e tabelas.
-- **XLSX** com abas por planilha, cabeçalho fixo e rolagem.
-- **EPUB** com título, autor, texto do capítulo e navegação com porcentagem lida.
-- **ZIP** com pastas agrupadas, tamanho descompactado e contagem de arquivos.
-- **PDF** renderizado página a página.
+- A barra de **Reduzir / Aumentar / Gramática** aparece junto da seleção, não mais presa no rodapé do editor: fica logo abaixo do fim do trecho, sobe quando não há espaço e acompanha a rolagem.
+- Saiu a contagem de palavras, e o botão "Corrigir gramática" virou **Gramática**.
+- A barra só aparece com a **IA local ativa**.
 
-### Tabela CSV
+### Interface
 
-- O separador é detectado sozinho (vírgula, ponto e vírgula ou tabulação).
-- Ordene por qualquer coluna e filtre por texto em cada uma.
-- Edite a célula na própria tabela; **Enter** confirma e **Esc** cancela.
-- Exporte só o que está na tela ou o arquivo completo, mantendo o separador original.
+- **Ponteiro de mão** em tudo que é clicável: botões, opções de menu, links e caixas de tarefa.
+- **A versão para navegador foi removida.** O aplicativo é só para desktop (Windows e Linux); o workspace e as palavras frequentes ficam em arquivo, com a IA local pelo Rust.
 
-### JSON, XML e YAML
+### Instaladores
 
-- **Formatar** e **Minificar**, com proteção contra cliques rápidos que aplicariam um resultado antigo.
-- Consultas com **JSONPath** (JSON e YAML) e **XPath** (XML), com mensagem clara quando a expressão está errada.
-- Validação por **JSON Schema** e **XSD**, apontando o caminho do erro ou a linha do XML.
+- **Windows 10/11:** baixe o `.exe` (NSIS) ou o `.msi`. O instalador não é assinado; o SmartScreen pode pedir confirmação.
+- **Linux:** baixe o `.deb` (Debian/Ubuntu) ou o `.AppImage`. O `.deb` depende do WebKitGTK.
 
-### Markdown
+O app é local, gratuito e open source. A IA é opcional e roda no Ollama em `127.0.0.1:11434`.
 
-- Sumário lateral clicável, que acompanha os títulos do documento.
-- Caixas de tarefa clicáveis: marcar na prévia grava `[x]` ou `[ ]` no texto.
-- Diagramas **Mermaid** desenhados na prévia, com tema claro e escuro.
-- Exportação para **HTML** (arquivo único, com o Markdown de origem embutido) e para **PDF** pela janela de impressão do sistema.
-
-### Ajustes
-
-- O sumário do Markdown aparece na divisão padrão da janela e só some em telas bem estreitas.
-- A lista do ZIP não repete mais as pastas que já aparecem como cabeçalho.
-- O arraste e solte nativo do Tauri foi desligado para o navegador interno receber os arquivos, e a política de segurança libera as prévias de EPUB e PDF.
-
-Obrigado por usar o Open Winlin Prompt.
+Site e documentação: https://pedronunes0z.github.io/open-winlin-prompt/

@@ -5,7 +5,7 @@
   import { editor } from '$lib/editor.svelte';
   import { fileKind } from '$lib/formats';
   import { modals } from '$lib/modals.svelte';
-  import { isTauri, openTextFile, saveTextAs } from '$lib/native';
+  import { openTextFile, saveTextAs } from '$lib/native';
   import { store } from '$lib/workspace.svelte';
   import { updates } from '$lib/updates.svelte';
   import CommandPalette from '$lib/components/CommandPalette.svelte';
@@ -17,8 +17,6 @@
   import TaskDialog from '$lib/components/TaskDialog.svelte';
   import TitleBar from '$lib/components/TitleBar.svelte';
   import Workspace from '$lib/components/Workspace.svelte';
-
-  let importInput = $state<HTMLInputElement | null>(null);
 
   $effect(() => {
     document.documentElement.dataset.theme = store.data.theme;
@@ -41,19 +39,8 @@
   }
 
   async function importBackup() {
-    if (isTauri) {
-      const file = await openTextFile();
-      if (file) await store.importJson(file.contents);
-      return;
-    }
-    importInput?.click();
-  }
-
-  async function onImportFile(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (file) await store.importJson(await file.text());
+    const file = await openTextFile();
+    if (file) await store.importJson(file.contents);
   }
 
   async function copyContent() {
@@ -145,8 +132,6 @@
 <Dialogs />
 <LibraryDialog />
 <TaskDialog />
-
-<input bind:this={importInput} type="file" accept="application/json,.json" hidden onchange={onImportFile} />
 
 <div class="toasts" aria-live="polite">
   {#each store.toasts as toast (toast.id)}

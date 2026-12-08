@@ -26,7 +26,7 @@
   import { editor, type FormatKind } from '$lib/editor.svelte';
   import { fileKind, fileKindInfo, stripFileExtension, type FileKind } from '$lib/formats';
   import { modals } from '$lib/modals.svelte';
-  import { isTauri, saveTextAs } from '$lib/native';
+  import { saveTextAs } from '$lib/native';
   import { store } from '$lib/workspace.svelte';
   import { slugFileName } from '$lib/utils';
   import AttachmentView from './AttachmentView.svelte';
@@ -36,7 +36,6 @@
   import NotesView from './NotesView.svelte';
   import PreviewPane from './PreviewPane.svelte';
 
-  let fileInput = $state<HTMLInputElement | null>(null);
   let splitEl = $state<HTMLDivElement | null>(null);
   let dragging = $state(false);
   let recentOpen = $state(false);
@@ -118,24 +117,8 @@
     return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
   }
 
-  async function handleFiles(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    const files = Array.from(input.files ?? []);
-    input.value = '';
-    if (!files.length) return;
-    await store.addAttachments(files);
-    for (const file of files) editor.insert(`@${file.name}`);
-    store.notify(
-      files.length === 1 ? 'Anexo referenciado no arquivo.' : 'Anexos referenciados no arquivo.',
-    );
-  }
-
-  /** No app, escolhe no disco; no navegador, cai no input de arquivos. */
+  /** Escolhe arquivos no disco e deixa a referência pronta no texto. */
   async function attachFiles() {
-    if (!isTauri) {
-      fileInput?.click();
-      return;
-    }
     const added = await store.addAttachmentsFromDisk();
     for (const name of added) editor.insert(`@${name}`);
   }
@@ -321,7 +304,6 @@
           <EyeOff size={15} strokeWidth={1.7} />
         {/if}
       </button>
-      <input bind:this={fileInput} type="file" multiple hidden onchange={handleFiles} />
     </div>
   </div>
   {/if}

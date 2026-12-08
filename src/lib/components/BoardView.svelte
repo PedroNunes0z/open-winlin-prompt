@@ -227,7 +227,7 @@
     background: var(--sticky-bg);
     color: var(--sticky-ink);
     box-shadow: 0 1px 1px rgb(20 24 20 / 0.14), 0 6px 14px -12px rgb(20 24 20 / 0.4);
-    cursor: default;
+    cursor: grab;
     overflow: hidden;
     transition: transform 120ms ease;
   }

@@ -10,7 +10,7 @@
     type LucideIcon,
   } from '@lucide/svelte';
   import type { Attachment } from '$lib/types';
-  import { mimeFromName } from '$lib/utils';
+  import { mimeFromName, attachmentDataUrl } from '$lib/utils';
 
   let { attachment, size = 28 }: { attachment: Attachment; size?: number } = $props();
 
@@ -29,7 +29,10 @@
 
   const imageSrc = $derived(
     isImage
-      ? `data:${mime.startsWith('image/') ? mime : mimeFromName(attachment.name) || 'image/png'};base64,${attachment.data}`
+      ? attachmentDataUrl(
+          mime.startsWith('image/') ? mime : mimeFromName(attachment.name) || 'image/png',
+          attachment.data,
+        )
       : '',
   );
 

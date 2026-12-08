@@ -620,6 +620,43 @@ fn read_file_base64(path: String) -> Result<String, String> {
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
+/// Abre um arquivo (ou pasta) no aplicativo padrão do sistema.
+///
+/// Passa pelo Rust de propósito: a API `Opener` do plugin não aplica o escopo
+/// do ACL, então o caminho escolhido pelo usuário sempre abre — no front-end o
+/// `open_path` era barrado pelo escopo e o botão "Abrir no sistema" não fazia
+/// nada. O caminho vem do diálogo do sistema ou do próprio projeto.
+#[tauri::command]
+fn open_with_system(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    if !Path::new(&path).exists() {
+        return Err("O arquivo não está mais no caminho original.".to_string());
+    }
+    app.opener()
+        .open_path(&path, None::<&str>)
+        .map_err(|error| format!("Não foi possível abrir no sistema: {error}"))
+}
+
+/// Mostra um arquivo ou pasta no explorador de arquivos.
+#[tauri::command]
+fn reveal_in_explorer(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let target = PathBuf::from(&path);
+    /* Arquivo apagado: revela a pasta mais próxima que ainda existe. */
+    let target = if target.exists() {
+        target
+    } else {
+        target
+            .parent()
+            .filter(|parent| parent.exists())
+            .map(Path::to_path_buf)
+            .ok_or_else(|| "O caminho não existe mais.".to_string())?
+    };
+    app.opener()
+        .reveal_item_in_dir(&target)
+        .map_err(|error| format!("Não foi possível mostrar no explorador: {error}"))
+}
+
 const IGNORED_DIRS: [&str; 7] = [".git", "node_modules", "dist", "target", ".svelte-kit", "__pycache__", ".next"];
 
 /// Arquivos da pasta do projeto, em caminhos relativos e com barras normais.
@@ -770,6 +807,8 @@ pub fn run() {
             read_file_base64,
             list_folder_files,
             write_text_file,
+            open_with_system,
+            reveal_in_explorer,
             ai_status,
             ai_generate
         ])
