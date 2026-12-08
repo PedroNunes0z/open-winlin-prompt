@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Eye, EyeOff } from '@lucide/svelte';
   import { modals } from '$lib/modals.svelte';
+  import { secrets } from '$lib/secrets.svelte';
   import { store } from '$lib/workspace.svelte';
   import Button from './ui/Button.svelte';
   import Dialog from './ui/Dialog.svelte';
@@ -41,7 +42,15 @@
 
   function save() {
     if (kind === 'api') {
-      store.addApi({ provider: provider || 'API sem nome', siteUrl, baseUrl, apiKey, modelIds });
+      const api = store.addApi({
+        provider: provider || 'API sem nome',
+        siteUrl,
+        baseUrl,
+        apiKey: '',
+        modelIds,
+      });
+      /* A chave não entra no workspace: fica no arquivo de segredos. */
+      if (apiKey.trim()) secrets.set(api.id, apiKey);
     } else if (kind === 'ide') {
       store.addIde({ name: name || 'IDE sem nome', siteUrl, description });
     } else {

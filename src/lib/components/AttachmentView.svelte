@@ -67,8 +67,37 @@
     if (latest) store.openAttachment(latest.id);
   }
 
+  /*
+   * Anexos guardados em arquivo chegam sem os bytes: eles são lidos do disco
+   * só quando o anexo é aberto, em vez de carregar tudo na memória.
+   */
+  let loadedData = $state('');
+  let loadError = $state('');
+
+  const content = $derived(attachment?.data || loadedData);
+
+  $effect(() => {
+    const item = attachment;
+    loadedData = '';
+    loadError = '';
+    if (!item || item.data || !item.file) return;
+    let cancelled = false;
+    void store
+      .attachmentData(item)
+      .then((data) => {
+        if (!cancelled) loadedData = data;
+      })
+      .catch((error) => {
+        console.error(error);
+        if (!cancelled) loadError = 'Não foi possível ler o arquivo deste anexo no disco.';
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
+
   const dataUrl = $derived(
-    attachment?.binary && attachment ? attachmentDataUrl(mime, attachment.data) : '',
+    attachment?.binary && attachment ? attachmentDataUrl(mime, content) : '',
   );
 
   /*
@@ -77,6 +106,7 @@
    * a mensagem precisa dizer isso em vez de culpar o formato.
    */
   const fallbackMessage = $derived.by(() => {
+    if (loadError) return loadError;
     if (mime.startsWith('image/')) return 'Não foi possível desenhar esta imagem. Baixe para abrir no sistema.';
     if (mime.startsWith('video/')) return 'Não foi possível reproduzir este vídeo. Baixe para abrir no sistema.';
     if (mime.startsWith('audio/')) return 'Não foi possível reproduzir este áudio. Baixe para abrir no sistema.';
@@ -94,18 +124,19 @@
   $effect(() => {
     const item = attachment;
     const type = mime;
+    const bytes = content;
 
     // SVG antigo pode ter sido guardado como texto; ainda dá para desenhar.
     const svgText = !item?.binary && type === 'image/svg+xml';
 
-    if (!item?.data || (!item.binary && !svgText)) {
+    if (!bytes || !item || (!item.binary && !svgText)) {
       objectUrl = '';
       return;
     }
 
     const blob = item.binary
-      ? new Blob([base64ToArrayBuffer(item.data)], { type: type || 'application/octet-stream' })
-      : new Blob([item.data], { type });
+      ? new Blob([base64ToArrayBuffer(bytes)], { type: type || 'application/octet-stream' })
+      : new Blob([bytes], { type });
 
     const url = URL.createObjectURL(blob);
     objectUrl = url;
@@ -120,7 +151,7 @@
   async function download() {
     if (!attachment) return;
     if (!attachment.binary) {
-      await saveTextAs(attachment.data, attachment.name);
+      await saveTextAs(content, attachment.name);
       return;
     }
     const link = document.createElement('a');

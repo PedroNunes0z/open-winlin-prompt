@@ -50,6 +50,18 @@ export async function saveWordbookRaw(contents: string): Promise<void> {
   await invoke('save_wordbook', { contents });
 }
 
+/* ---------------- chaves de API (fora do workspace) ---------------- */
+
+export async function loadSecretsRaw(): Promise<string | null> {
+  if (!isTauri) return null;
+  return invoke<string | null>('load_secrets');
+}
+
+export async function saveSecretsRaw(contents: string): Promise<void> {
+  if (!isTauri) return;
+  await invoke('save_secrets', { contents });
+}
+
 /* -------- pastas reais dos projetos (desktop) -------- */
 
 export interface ProjectSyncPrompt {
@@ -92,6 +104,29 @@ export async function deleteProjectFolder(path: string): Promise<void> {
 }
 
 /* ---------------- arquivos ---------------- */
+
+/** Lê um arquivo do disco em base64. */
+export async function readFileBase64(path: string): Promise<string> {
+  return invoke<string>('read_file_base64', { path });
+}
+
+/**
+ * Grava os bytes de um anexo em `anexos/` do projeto e devolve o caminho
+ * relativo, que é o que fica guardado no workspace.
+ */
+export async function writeAttachmentFile(
+  projectDir: string,
+  id: string,
+  name: string,
+  data: string,
+): Promise<string> {
+  return invoke<string>('write_attachment_file', { projectDir, id, name, data });
+}
+
+export async function deleteAttachmentFile(projectDir: string, relative: string): Promise<void> {
+  if (!projectDir || !relative) return;
+  await invoke('delete_attachment_file', { projectDir, relative });
+}
 
 export async function saveTextAs(contents: string, defaultName: string): Promise<string | null> {
   if (!isTauri) return null;
@@ -267,5 +302,55 @@ export async function aiGenerate(options: GenerateOptions): Promise<string> {
     maxTokens: options.maxTokens ?? 180,
     temperature: options.temperature ?? 0.5,
   });
+}
+
+export interface StreamHandlers {
+  onChunk: (chunk: string) => void;
+  onDone?: () => void;
+  onCancelled?: () => void;
+  onError?: (error: string) => void;
+}
+
+/**
+ * Acompanha uma geração em pedaços. Os eventos vêm do Rust (`ai:chunk`,
+ * `ai:done`, `ai:cancelled`, `ai:error`) e são filtrados pelo id do pedido.
+ * Devolve a função que encerra a escuta.
+ */
+export async function listenAiStream(id: string, handlers: StreamHandlers): Promise<() => void> {
+  if (!isTauri) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  type Payload = { id: string; chunk?: string; error?: string };
+  const stops = await Promise.all([
+    listen<Payload>('ai:chunk', (event) => {
+      if (event.payload.id === id && event.payload.chunk) handlers.onChunk(event.payload.chunk);
+    }),
+    listen<Payload>('ai:done', (event) => {
+      if (event.payload.id === id) handlers.onDone?.();
+    }),
+    listen<Payload>('ai:cancelled', (event) => {
+      if (event.payload.id === id) handlers.onCancelled?.();
+    }),
+    listen<Payload>('ai:error', (event) => {
+      if (event.payload.id === id) handlers.onError?.(event.payload.error ?? '');
+    }),
+  ]);
+  return () => stops.forEach((stop) => stop());
+}
+
+/** Pede a geração em pedaços; o texto chega por `listenAiStream`. */
+export async function aiGenerateStream(id: string, options: GenerateOptions): Promise<void> {
+  await invoke('ai_generate_stream', {
+    id,
+    model: options.model,
+    prompt: options.prompt,
+    system: options.system ?? '',
+    maxTokens: options.maxTokens ?? 180,
+    temperature: options.temperature ?? 0.5,
+  });
+}
+
+export async function aiCancel(id: string): Promise<void> {
+  if (!isTauri) return;
+  await invoke('ai_cancel', { id });
 }
 

@@ -1,6 +1,8 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -21,16 +23,80 @@ fn workspace_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(data_dir(app)?.join("workspace.json"))
 }
 
+/// Quantos backups do workspace ficam guardados além do atual.
+const WORKSPACE_BACKUPS: usize = 5;
+/// Intervalo mínimo entre backups: sem isso o debounce de 400 ms encheria
+/// as cinco cópias com versões de poucos segundos atrás.
+const BACKUP_INTERVAL: Duration = Duration::from_secs(300);
+
+/// `workspace.json.bak` é o mais recente; `.bak.2` até `.bak.5` vêm antes.
+fn backup_path(path: &Path, index: usize) -> PathBuf {
+    let name = path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("workspace.json");
+    let suffix = if index <= 1 {
+        format!("{name}.bak")
+    } else {
+        format!("{name}.bak.{index}")
+    };
+    path.with_file_name(suffix)
+}
+
+/// Empurra as versões antigas e guarda o estado atual como backup mais novo.
+fn rotate_workspace_backup(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Ok(());
+    }
+    let newest = backup_path(path, 1);
+    if let Ok(modified) = fs::metadata(&newest).and_then(|meta| meta.modified()) {
+        if modified.elapsed().unwrap_or_default() < BACKUP_INTERVAL {
+            return Ok(());
+        }
+    }
+
+    let oldest = backup_path(path, WORKSPACE_BACKUPS);
+    if oldest.exists() {
+        fs::remove_file(&oldest).map_err(|error| format!("Backup antigo: {error}"))?;
+    }
+    for index in (1..WORKSPACE_BACKUPS).rev() {
+        let from = backup_path(path, index);
+        if from.exists() {
+            fs::rename(&from, backup_path(path, index + 1))
+                .map_err(|error| format!("Não foi possível rotacionar os backups: {error}"))?;
+        }
+    }
+    fs::copy(path, &newest).map_err(|error| format!("Não foi possível guardar o backup: {error}"))?;
+    Ok(())
+}
+
+fn read_valid_workspace(path: &Path) -> Option<String> {
+    let raw = fs::read_to_string(path).ok()?;
+    serde_json::from_str::<serde_json::Value>(&raw).ok()?;
+    Some(raw)
+}
+
 /// Devolve o workspace salvo (ou `null` na primeira execução).
+///
+/// Se o arquivo principal não for um JSON válido, tenta os backups do mais
+/// recente para o mais antigo e restaura o primeiro que abrir.
 #[tauri::command]
 fn load_workspace(app: tauri::AppHandle) -> Result<Option<String>, String> {
     let path = workspace_path(&app)?;
     if !path.exists() {
         return Ok(None);
     }
-    fs::read_to_string(&path)
-        .map(Some)
-        .map_err(|error| format!("Não foi possível ler o workspace: {error}"))
+    if let Some(raw) = read_valid_workspace(&path) {
+        return Ok(Some(raw));
+    }
+    for index in 1..=WORKSPACE_BACKUPS {
+        let candidate = backup_path(&path, index);
+        if let Some(raw) = read_valid_workspace(&candidate) {
+            write_atomic(&path, &raw)?;
+            return Ok(Some(raw));
+        }
+    }
+    Err("O workspace salvo está corrompido e não há backup válido.".to_string())
 }
 
 /// Grava de forma atômica: escreve no arquivo temporário e renomeia.
@@ -50,7 +116,9 @@ fn write_atomic(path: &Path, contents: &str) -> Result<(), String> {
 
 #[tauri::command]
 fn save_workspace(app: tauri::AppHandle, contents: String) -> Result<(), String> {
-    write_atomic(&workspace_path(&app)?, &contents)
+    let path = workspace_path(&app)?;
+    rotate_workspace_backup(&path)?;
+    write_atomic(&path, &contents)
 }
 
 fn wordbook_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -72,6 +140,43 @@ fn load_wordbook(app: tauri::AppHandle) -> Result<Option<String>, String> {
 #[tauri::command]
 fn save_wordbook(app: tauri::AppHandle, contents: String) -> Result<(), String> {
     write_atomic(&wordbook_path(&app)?, &contents)
+}
+
+fn secrets_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(data_dir(app)?.join("secrets.json"))
+}
+
+/// Chaves de API ficam fora do workspace, em arquivo próprio.
+#[tauri::command]
+fn load_secrets(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let path = secrets_path(&app)?;
+    if !path.exists() {
+        return Ok(None);
+    }
+    fs::read_to_string(&path)
+        .map(Some)
+        .map_err(|error| format!("Não foi possível ler as chaves salvas: {error}"))
+}
+
+/// No Unix o arquivo de chaves fica só para o dono; no Windows a pasta de
+/// dados já pertence ao usuário.
+#[cfg(unix)]
+fn restrict_secret_permissions(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+        .map_err(|error| format!("Permissão do arquivo de chaves: {error}"))
+}
+
+#[cfg(not(unix))]
+fn restrict_secret_permissions(_path: &Path) -> Result<(), String> {
+    Ok(())
+}
+
+#[tauri::command]
+fn save_secrets(app: tauri::AppHandle, contents: String) -> Result<(), String> {
+    let path = secrets_path(&app)?;
+    write_atomic(&path, &contents)?;
+    restrict_secret_permissions(&path)
 }
 
 #[derive(Debug, Deserialize)]
@@ -605,6 +710,84 @@ mod tests {
 
         fs::remove_dir_all(&root).unwrap();
     }
+
+    fn temp_root(prefix: &str) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "{prefix}-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ))
+    }
+
+    #[test]
+    fn workspace_backup_rotates_and_recovers_the_newest_valid_file() {
+        let root = temp_root("owp-backup");
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("workspace.json");
+
+        /* Primeira gravação: ainda não há o que copiar. */
+        rotate_workspace_backup(&path).unwrap();
+        assert!(!backup_path(&path, 1).exists());
+
+        fs::write(&path, "{\"versao\":1}").unwrap();
+        rotate_workspace_backup(&path).unwrap();
+        assert_eq!(
+            fs::read_to_string(backup_path(&path, 1)).unwrap(),
+            "{\"versao\":1}"
+        );
+
+        /* O intervalo mínimo evita backups repetidos em segundos. */
+        fs::write(&path, "{\"versao\":2}").unwrap();
+        rotate_workspace_backup(&path).unwrap();
+        assert_eq!(
+            fs::read_to_string(backup_path(&path, 1)).unwrap(),
+            "{\"versao\":1}"
+        );
+
+        /* Envelhece o backup e roda de novo: a versão antiga desce na fila. */
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .open(backup_path(&path, 1))
+            .unwrap();
+        file.set_times(
+            fs::FileTimes::new()
+                .set_modified(SystemTime::now() - BACKUP_INTERVAL - Duration::from_secs(30)),
+        )
+        .unwrap();
+        rotate_workspace_backup(&path).unwrap();
+        assert_eq!(
+            fs::read_to_string(backup_path(&path, 1)).unwrap(),
+            "{\"versao\":2}"
+        );
+        assert_eq!(
+            fs::read_to_string(backup_path(&path, 2)).unwrap(),
+            "{\"versao\":1}"
+        );
+
+        /* Arquivo principal corrompido: a leitura válida só acha o backup. */
+        fs::write(&path, "{ isso não é json").unwrap();
+        assert_eq!(read_valid_workspace(&path), None);
+        assert_eq!(
+            read_valid_workspace(&backup_path(&path, 1)).as_deref(),
+            Some("{\"versao\":2}")
+        );
+
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn attachment_names_are_sanitized() {
+        assert_eq!(attachment_extension("foto.PNG"), "png");
+        assert_eq!(attachment_extension("sem-extensao"), "bin");
+        assert_eq!(attachment_extension("../../evil.sh"), "sh");
+        assert_eq!(attachment_extension("nome.ta r"), "tar");
+        assert_eq!(safe_attachment_id("att_1234-abcd"), "att_1234-abcd");
+        assert_eq!(safe_attachment_id("../../fora"), "fora");
+        assert_eq!(safe_attachment_id(""), "anexo");
+    }
 }
 
 
@@ -618,6 +801,89 @@ fn read_file_base64(path: String) -> Result<String, String> {
     use base64::Engine;
     let bytes = fs::read(&path).map_err(|error| format!("Não foi possível abrir o arquivo: {error}"))?;
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+/// Pasta de anexos de um projeto: sempre dentro de `projects/`, nunca fora.
+fn attachment_dir(app: &tauri::AppHandle, project_dir: &str) -> Result<PathBuf, String> {
+    let root = data_dir(app)?.join("projects");
+    let project = PathBuf::from(project_dir);
+    if project == root || !project.starts_with(&root) {
+        return Err("A pasta do projeto não pertence ao app.".to_string());
+    }
+    Ok(project.join("anexos"))
+}
+
+fn attachment_extension(name: &str) -> String {
+    Path::new(name)
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(|value| {
+            value
+                .chars()
+                .filter(|character| character.is_ascii_alphanumeric())
+                .take(12)
+                .collect::<String>()
+                .to_ascii_lowercase()
+        })
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "bin".to_string())
+}
+
+fn safe_attachment_id(id: &str) -> String {
+    let clean = id
+        .chars()
+        .filter(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-'))
+        .take(64)
+        .collect::<String>();
+    if clean.is_empty() {
+        "anexo".to_string()
+    } else {
+        clean
+    }
+}
+
+/// Grava os bytes de um anexo em `anexos/` do projeto e devolve o caminho
+/// relativo à pasta do projeto, que é o que fica guardado no workspace.
+#[tauri::command]
+fn write_attachment_file(
+    app: tauri::AppHandle,
+    project_dir: String,
+    id: String,
+    name: String,
+    data: String,
+) -> Result<String, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data.as_bytes())
+        .map_err(|error| format!("Anexo inválido: {error}"))?;
+    let dir = attachment_dir(&app, &project_dir)?;
+    fs::create_dir_all(&dir).map_err(|error| format!("Pasta de anexos: {error}"))?;
+    let filename = format!("{}.{}", safe_attachment_id(&id), attachment_extension(&name));
+    fs::write(dir.join(&filename), bytes)
+        .map_err(|error| format!("Não foi possível gravar o anexo: {error}"))?;
+    Ok(format!("anexos/{filename}"))
+}
+
+/// Apaga o arquivo de um anexo removido. Só aceita caminhos em `anexos/`.
+#[tauri::command]
+fn delete_attachment_file(
+    app: tauri::AppHandle,
+    project_dir: String,
+    relative: String,
+) -> Result<(), String> {
+    let path = Path::new(&relative);
+    let file_name = path
+        .file_name()
+        .ok_or_else(|| "Caminho de anexo inválido.".to_string())?;
+    if path.parent() != Some(Path::new("anexos")) {
+        return Err("Caminho de anexo inválido.".to_string());
+    }
+    let target = attachment_dir(&app, &project_dir)?.join(file_name);
+    if target.exists() {
+        fs::remove_file(&target)
+            .map_err(|error| format!("Não foi possível apagar o anexo: {error}"))?;
+    }
+    Ok(())
 }
 
 /// Abre um arquivo (ou pasta) no aplicativo padrão do sistema.
@@ -788,6 +1054,138 @@ async fn ai_generate(
         .to_string())
 }
 
+/// Pedidos de IA em andamento, para o botão de cancelar. Um `static` evita
+/// depender de estado gerenciado dentro de comando assíncrono.
+static AI_RUNNING: Mutex<Option<HashMap<String, Arc<AtomicBool>>>> = Mutex::new(None);
+
+fn ai_running() -> &'static Mutex<Option<HashMap<String, Arc<AtomicBool>>>> {
+    &AI_RUNNING
+}
+
+/// Gera a continuação em pedaços: cada trecho chega pelo evento `ai:chunk`,
+/// com `ai:done`, `ai:cancelled` ou `ai:error` no fim.
+#[tauri::command]
+async fn ai_generate_stream(
+    app: tauri::AppHandle,
+    id: String,
+    model: String,
+    prompt: String,
+    system: String,
+    max_tokens: u32,
+    temperature: f32,
+) -> Result<(), String> {
+    use tauri::Emitter;
+
+    let cancel = Arc::new(AtomicBool::new(false));
+    if let Ok(mut running) = ai_running().lock() {
+        running
+            .get_or_insert_with(HashMap::new)
+            .insert(id.clone(), cancel.clone());
+    }
+
+    let outcome = stream_generation(&app, &id, &cancel, &model, &prompt, &system, max_tokens, temperature).await;
+
+    if let Ok(mut running) = ai_running().lock() {
+        if let Some(list) = running.as_mut() {
+            list.remove(&id);
+        }
+    }
+
+    if cancel.load(Ordering::Relaxed) {
+        let _ = app.emit("ai:cancelled", serde_json::json!({ "id": id }));
+        return Ok(());
+    }
+    match outcome {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let _ = app.emit("ai:error", serde_json::json!({ "id": id, "error": error }));
+            Err(error)
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn stream_generation(
+    app: &tauri::AppHandle,
+    id: &str,
+    cancel: &AtomicBool,
+    model: &str,
+    prompt: &str,
+    system: &str,
+    max_tokens: u32,
+    temperature: f32,
+) -> Result<(), String> {
+    use tauri::Emitter;
+
+    let body = serde_json::json!({
+        "model": model,
+        "prompt": prompt,
+        "system": system,
+        "stream": true,
+        "options": {
+            "num_predict": max_tokens,
+            "temperature": temperature
+        }
+    });
+
+    let mut response = client()?
+        .post(format!("{OLLAMA}/api/generate"))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|error| format!("O Ollama não respondeu: {error}"))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let detail = response.text().await.unwrap_or_default();
+        return Err(format!("O Ollama respondeu {status}: {detail}"));
+    }
+
+    /* O Ollama manda um JSON por linha; o buffer guarda a linha incompleta. */
+    let mut buffer = String::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| format!("A resposta do Ollama foi interrompida: {error}"))?
+    {
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        buffer.push_str(&String::from_utf8_lossy(&chunk));
+        while let Some(index) = buffer.find('\n') {
+            let line: String = buffer.drain(..=index).collect();
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+            let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
+                continue;
+            };
+            if let Some(text) = value.get("response").and_then(|item| item.as_str()) {
+                if !text.is_empty() {
+                    let _ = app.emit("ai:chunk", serde_json::json!({ "id": id, "chunk": text }));
+                }
+            }
+            if value.get("done").and_then(|item| item.as_bool()).unwrap_or(false) {
+                let _ = app.emit("ai:done", serde_json::json!({ "id": id }));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Pede para a geração em andamento parar no próximo pedaço.
+#[tauri::command]
+fn ai_cancel(id: String) {
+    if let Ok(running) = ai_running().lock() {
+        if let Some(list) = running.as_ref() {
+            if let Some(flag) = list.get(&id) {
+                flag.store(true, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -800,17 +1198,23 @@ pub fn run() {
             save_workspace,
             load_wordbook,
             save_wordbook,
+            load_secrets,
+            save_secrets,
             sync_projects,
             delete_project_folder,
             storage_dir,
             read_text_file,
             read_file_base64,
+            write_attachment_file,
+            delete_attachment_file,
             list_folder_files,
             write_text_file,
             open_with_system,
             reveal_in_explorer,
             ai_status,
-            ai_generate
+            ai_generate,
+            ai_generate_stream,
+            ai_cancel
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o Open Winlin Prompt");

@@ -2,15 +2,19 @@
   import { onMount } from 'svelte';
   import { X } from '@lucide/svelte';
   import { ai } from '$lib/ai-state.svelte';
+  import { importBackup as restoreBackup, saveBackup } from '$lib/backup';
   import { editor } from '$lib/editor.svelte';
   import { fileKind } from '$lib/formats';
   import { modals } from '$lib/modals.svelte';
-  import { openTextFile, saveTextAs } from '$lib/native';
+  import { openTextFile } from '$lib/native';
+  import { secrets } from '$lib/secrets.svelte';
   import { store } from '$lib/workspace.svelte';
   import { updates } from '$lib/updates.svelte';
   import CommandPalette from '$lib/components/CommandPalette.svelte';
   import Dialogs from '$lib/components/Dialogs.svelte';
   import LibraryDialog from '$lib/components/LibraryDialog.svelte';
+  import PasswordDialog from '$lib/components/PasswordDialog.svelte';
+  import ProjectSearch from '$lib/components/ProjectSearch.svelte';
   import SettingsPanel from '$lib/components/SettingsPanel.svelte';
   import Sidebar from '$lib/components/Sidebar.svelte';
   import StatusBar from '$lib/components/StatusBar.svelte';
@@ -31,16 +35,12 @@
   });
 
   async function exportBackup() {
-    const path = await saveTextAs(store.exportJson(), 'open-winlin-prompt-backup.json');
-    if (!path) return;
-    store.data.backup = { lastAt: new Date().toISOString(), fileName: 'open-winlin-prompt-backup.json' };
-    store.saveNow();
-    store.notify(`Backup salvo em ${path}.`);
+    await saveBackup();
   }
 
   async function importBackup() {
     const file = await openTextFile();
-    if (file) await store.importJson(file.contents);
+    if (file) await restoreBackup(file.contents);
   }
 
   async function copyContent() {
@@ -56,19 +56,31 @@
     }
   }
 
-  onMount(() => {
-    void store.init();
+  /** Carrega o workspace e as chaves, migra as chaves antigas e solta a IA. */
+  async function boot() {
+    await store.init();
+    await secrets.init();
+    /* Backups antigos guardavam a chave dentro do workspace: agora ela sai. */
+    if (secrets.migrate(store.data.projects)) await store.saveNow();
     void ai.refresh();
     void updates.check().then(() => {
       if (updates.available) store.notify(`Atualização ${updates.version} disponível. Use a seta no topo para instalar.`);
     });
+  }
 
+  onMount(() => {
+    void boot();
     const onKeydown = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
       if (mod && key === 'k') {
         event.preventDefault();
         store.paletteOpen = true;
+        return;
+      }
+      if (mod && event.shiftKey && key === 'f') {
+        event.preventDefault();
+        modals.projectSearch = true;
         return;
       }
       if (mod && key === 's') {
@@ -131,7 +143,9 @@
 <CommandPalette />
 <Dialogs />
 <LibraryDialog />
+<ProjectSearch />
 <TaskDialog />
+<PasswordDialog />
 
 <div class="toasts" aria-live="polite">
   {#each store.toasts as toast (toast.id)}

@@ -1,3 +1,8 @@
+<script module lang="ts">
+  /* Miniaturas lidas do disco ficam em memória enquanto o app está aberto. */
+  const thumbCache = new Map<string, string>();
+</script>
+
 <script lang="ts">
   import {
     AudioLines,
@@ -10,9 +15,12 @@
     type LucideIcon,
   } from '@lucide/svelte';
   import type { Attachment } from '$lib/types';
+  import { store } from '$lib/workspace.svelte';
   import { mimeFromName, attachmentDataUrl } from '$lib/utils';
 
   let { attachment, size = 28 }: { attachment: Attachment; size?: number } = $props();
+
+  let lazyData = $state('');
 
   const extension = $derived(attachment.name.split('.').pop()?.toLowerCase() ?? '');
 
@@ -27,11 +35,34 @@
     attachment.binary && (mime.startsWith('image/') || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'svg', 'ico'].includes(extension)),
   );
 
+  const imageData = $derived(attachment.data || lazyData);
+
+  $effect(() => {
+    if (!isImage || attachment.data || !attachment.file) return;
+    const cached = thumbCache.get(attachment.id);
+    if (cached) {
+      lazyData = cached;
+      return;
+    }
+    let cancelled = false;
+    void store
+      .attachmentData(attachment)
+      .then((data) => {
+        if (!data) return;
+        thumbCache.set(attachment.id, data);
+        if (!cancelled) lazyData = data;
+      })
+      .catch((error) => console.error('Miniatura do anexo:', error));
+    return () => {
+      cancelled = true;
+    };
+  });
+
   const imageSrc = $derived(
-    isImage
+    isImage && imageData
       ? attachmentDataUrl(
           mime.startsWith('image/') ? mime : mimeFromName(attachment.name) || 'image/png',
-          attachment.data,
+          imageData,
         )
       : '',
   );

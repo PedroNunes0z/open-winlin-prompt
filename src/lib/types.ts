@@ -13,7 +13,12 @@ export interface Attachment {
   size: number;
   /** Imagem, PDF, áudio e vídeo ficam em base64; texto fica legível. */
   binary: boolean;
+  /** Bytes do anexo. Vazio quando o conteúdo já está no arquivo do disco. */
   data: string;
+  /** Caminho do arquivo do anexo, relativo à pasta do projeto (`anexos/…`). */
+  file?: string;
+  /** Hash do conteúdo, para reconhecer o mesmo arquivo de novo. */
+  hash?: string;
   /** Caminho original no disco, quando o arquivo veio de lá. */
   path?: string;
   createdAt: string;
@@ -24,6 +29,7 @@ export interface ApiItem {
   provider: string;
   siteUrl: string;
   baseUrl: string;
+  /** Fica vazio: a chave mora em `secrets.json`, fora do workspace. */
   apiKey: string;
   modelIds: string;
   createdAt: string;

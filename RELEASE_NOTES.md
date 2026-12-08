@@ -1,29 +1,40 @@
-**Correções na prévia de anexos, nos links da biblioteca e na seleção de texto**
+**Anexos fora do workspace, backup rotativo, PDF copiável e IA em streaming**
 
-Versão de manutenção: conserta o que não abria e reorganiza os controles que aparecem sobre o texto.
+Versão de fundo: mexe em onde os dados pesados ficam guardados e deixa várias partes do dia a dia mais leves.
 
-### Anexos
+### Anexos em arquivo, não dentro do workspace
 
-- **Imagem, PDF, áudio e vídeo voltam a aparecer.** O conteúdo guardado em base64 podia chegar com o prefixo de data URL ou quebrado em linhas (anexos antigos e arquivos lidos do disco); na hora de decodificar isso falhava e a prévia mostrava "Pré-visualização não disponível para este formato". Agora o texto é limpo antes de decodificar, o que vale também para DOCX, XLSX, EPUB e ZIP.
-- A miniatura da barra lateral e o download usam o mesmo tratamento, sem endereço inválido.
-- Quando nada pode ser desenhado, o aviso fala do arquivo (imagem, áudio ou vídeo) em vez de culpar o formato.
+- Imagens, PDFs, áudios e vídeos agora ficam em `anexos/` dentro da pasta do projeto, com nome, tipo, tamanho, hash e caminho no workspace. O `workspace.json` deixa de carregar dezenas de MB em base64 a cada gravação.
+- Anexos antigos são migrados sozinhos na primeira abertura.
+- A prévia, a miniatura e o download continuam lendo o arquivo do disco quando preciso, e o backup `.json` traz os anexos embutidos de novo.
 
-### Biblioteca
+### Chaves de API fora do workspace
 
-- **Clicar em um site, IDE ou API abre o navegador do sistema.** A permissão de abrir endereços estava sem escopo, então o Tauri recusava todos os links.
-- Endereços salvos sem `https://` são completados automaticamente, e um link que não abre agora mostra um aviso em vez de não fazer nada.
-- **Abrir no sistema** (anexos) e os botões de pasta passam pelo Rust, sem depender do escopo de caminhos.
+- As chaves saem do `workspace.json` e vão para `secrets.json`, gravado pelo Rust com permissão só do dono no Linux.
+- As chaves que já estavam salvas no workspace são movidas automaticamente.
+- **Backup com as chaves** em Configurações: cifra as chaves com senha (PBKDF2 + AES-GCM) e pede a senha de novo ao restaurar.
 
-### Seleção no editor
+### Backup automático rotativo
 
-- A barra de **Reduzir / Aumentar / Gramática** aparece junto da seleção, não mais presa no rodapé do editor: fica logo abaixo do fim do trecho, sobe quando não há espaço e acompanha a rolagem.
-- Saiu a contagem de palavras, e o botão "Corrigir gramática" virou **Gramática**.
-- A barra só aparece com a **IA local ativa**.
+- Antes de sobrescrever, o app guarda `workspace.json.bak` e mais quatro versões (`.bak.2` a `.bak.5`), uma a cada cinco minutos.
+- Se o arquivo principal não abrir, o app restaura o backup mais recente válido em vez de começar do zero.
 
-### Interface
+### PDF copiável
 
-- **Ponteiro de mão** em tudo que é clicável: botões, opções de menu, links e caixas de tarefa.
-- **A versão para navegador foi removida.** O aplicativo é só para desktop (Windows e Linux); o workspace e as palavras frequentes ficam em arquivo, com a IA local pelo Rust.
+- A prévia do PDF ganhou a camada de texto do pdf.js: dá para selecionar e copiar trechos da página, com o desenho intacto.
+
+### IA local em streaming
+
+- A continuação aparece enquanto o modelo escreve, com botão **Cancelar** para interromper.
+
+### Busca no projeto
+
+- **Ctrl+Shift+F** (ou a paleta de comandos) procura em todos os arquivos do projeto, mostra as ocorrências agrupadas por arquivo com a linha e o trecho, salta direto para a ocorrência e substitui tudo de uma vez.
+
+### Desempenho
+
+- A numeração de linhas só mede as linhas que mudaram, em vez de percorrer o arquivo inteiro a cada tecla.
+- O tamanho do workspace mostrado na barra lateral é calculado na gravação, não a cada leitura.
 
 ### Instaladores
 

@@ -22,8 +22,9 @@
     type ValidationIssue,
   } from '$lib/formats';
   import { modals } from '$lib/modals.svelte';
-  import { aiGenerate } from '$lib/native';
+  import { aiCancel, aiGenerate, aiGenerateStream, listenAiStream } from '$lib/native';
   import { store } from '$lib/workspace.svelte';
+  import { uid } from '$lib/utils';
   import { wordbook, type WordEntry } from '$lib/wordbook.svelte';
   import FileKindBadge from './FileKindBadge.svelte';
   import Button from './ui/Button.svelte';
@@ -39,6 +40,7 @@
   let caret = $state(0);
   let suggestion = $state<{ text: string } | null>(null);
   let suggesting = $state(false);
+  let activeStreamId = $state('');
   let selection = $state({ start: 0, end: 0, text: '' });
   let selectionBusy = $state(false);
   let selectionAnchor = $state<{ x: number; y: number; above: boolean } | null>(null);
@@ -52,6 +54,12 @@
   let lineHeights = $state<number[]>([]);
   let lineHeightPx = $state(22);
   let measureFrame = 0;
+  /* Alturas já medidas, por texto de linha e largura: só o que mudou é medido. */
+  let measureCache: { width: number; lines: string[]; heights: number[] } = {
+    width: 0,
+    lines: [],
+    heights: [],
+  };
 
   let findOpen = $state(false);
   let findReplace = $state(false);
@@ -201,7 +209,13 @@
     };
   });
 
-  /** Altura de cada linha lógica, incluindo as que quebram em várias linhas. */
+  /**
+   * Altura de cada linha lógica, incluindo as que quebram em várias linhas.
+   *
+   * Só as linhas que mudaram são medidas: cada linha é um bloco próprio, então
+   * a altura de uma depende apenas do texto dela e da largura disponível. O
+   * cache evita recriar o espelho inteiro a cada tecla em arquivos longos.
+   */
   function measureLines() {
     const el = element;
     if (!el) return;
@@ -210,60 +224,81 @@
     const padRight = Number.parseFloat(style.paddingRight) || 0;
     const width = Math.max(40, el.clientWidth - padLeft - padRight);
 
-    const mirror = document.createElement('div');
-    for (const prop of [
-      'fontFamily',
-      'fontSize',
-      'fontWeight',
-      'fontStyle',
-      'fontVariant',
-      'fontStretch',
-      'fontKerning',
-      'letterSpacing',
-      'lineHeight',
-      'textIndent',
-      'textRendering',
-      'textTransform',
-      'wordSpacing',
-      'tabSize',
-      'direction',
-    ] as const) {
-      mirror.style[prop] = style[prop];
-    }
-    mirror.style.position = 'absolute';
-    mirror.style.top = '0';
-    mirror.style.left = `${el.offsetLeft}px`;
-    mirror.style.width = `${width}px`;
-    mirror.style.boxSizing = 'content-box';
-    mirror.style.margin = '0';
-    mirror.style.padding = '0';
-    mirror.style.whiteSpace = 'pre-wrap';
-    mirror.style.overflowWrap = 'break-word';
-    mirror.style.wordBreak = 'normal';
-    mirror.style.visibility = 'hidden';
-    mirror.style.pointerEvents = 'none';
+    const lines = text.split('\n');
+    const cache = measureCache;
+    const reusable = cache.width === width ? cache : null;
 
-    for (const line of text.split('\n')) {
-      const row = document.createElement('div');
-      row.textContent = line.length ? line : '\u200b';
-      mirror.appendChild(row);
+    const heights: number[] = new Array(lines.length).fill(0);
+    const pending: number[] = [];
+    for (let index = 0; index < lines.length; index += 1) {
+      if (reusable && reusable.lines[index] === lines[index]) {
+        heights[index] = reusable.heights[index];
+      } else {
+        pending.push(index);
+      }
     }
-
-    const host = el.parentElement;
-    if (!host) return;
-    host.appendChild(mirror);
-    const heights = Array.from(mirror.children).map((row) => row.getBoundingClientRect().height);
-    mirror.remove();
 
     const parsedLineHeight = Number.parseFloat(style.lineHeight);
     if (Number.isFinite(parsedLineHeight) && parsedLineHeight > 0) lineHeightPx = parsedLineHeight;
 
-    const next = heights.map((height) => Math.max(1, Math.round(height * 100) / 100));
+    if (pending.length) {
+      const mirror = document.createElement('div');
+      for (const prop of [
+        'fontFamily',
+        'fontSize',
+        'fontWeight',
+        'fontStyle',
+        'fontVariant',
+        'fontStretch',
+        'fontKerning',
+        'letterSpacing',
+        'lineHeight',
+        'textIndent',
+        'textRendering',
+        'textTransform',
+        'wordSpacing',
+        'tabSize',
+        'direction',
+      ] as const) {
+        mirror.style[prop] = style[prop];
+      }
+      mirror.style.position = 'absolute';
+      mirror.style.top = '0';
+      mirror.style.left = `${el.offsetLeft}px`;
+      mirror.style.width = `${width}px`;
+      mirror.style.boxSizing = 'content-box';
+      mirror.style.margin = '0';
+      mirror.style.padding = '0';
+      mirror.style.whiteSpace = 'pre-wrap';
+      mirror.style.overflowWrap = 'break-word';
+      mirror.style.wordBreak = 'normal';
+      mirror.style.visibility = 'hidden';
+      mirror.style.pointerEvents = 'none';
+
+      for (const index of pending) {
+        const row = document.createElement('div');
+        row.textContent = lines[index].length ? lines[index] : '\u200b';
+        mirror.appendChild(row);
+      }
+
+      const host = el.parentElement;
+      if (!host) return;
+      host.appendChild(mirror);
+      const measured = Array.from(mirror.children).map((row) => row.getBoundingClientRect().height);
+      mirror.remove();
+
+      pending.forEach((index, position) => {
+        heights[index] = Math.max(1, Math.round(measured[position] * 100) / 100);
+      });
+    }
+
+    measureCache = { width, lines, heights };
+
     if (
-      next.length !== lineHeights.length ||
-      next.some((height, index) => Math.abs(height - (lineHeights[index] ?? 0)) > 0.4)
+      heights.length !== lineHeights.length ||
+      heights.some((height, index) => Math.abs(height - (lineHeights[index] ?? 0)) > 0.4)
     ) {
-      lineHeights = next;
+      lineHeights = heights;
     }
   }
 
@@ -692,8 +727,31 @@
     if (context.trim().length < 12) return;
     suggesting = true;
     ai.busy = true;
+    activeStreamId = uid('ai');
+
+    const applySuggestion = (raw: string) => {
+      const clean = raw.replace(/^```[a-z]*\n?|```$/g, '').trim();
+      if (!clean) return;
+      /* O texto mudou enquanto a IA escrevia: a sugestão não vale mais. */
+      if (editor.value().slice(0, editor.caret()) !== text.slice(0, editor.caret())) return;
+      suggestion = {
+        text: clean.startsWith(context.trimStart())
+          ? clean.slice(context.trimStart().length).trim()
+          : clean,
+      };
+    };
+
+    let collected = '';
+    let stop: () => void = () => {};
     try {
-      const response = await aiGenerate({
+      stop = await listenAiStream(activeStreamId, {
+        onChunk: (chunk) => {
+          collected += chunk;
+          applySuggestion(collected);
+        },
+        onError: (error) => ai.lastError = error,
+      });
+      await aiGenerateStream(activeStreamId, {
         model: store.data.ai.model,
         system:
           'Você continua textos em português do Brasil no tom do autor. Responda apenas com a continuação, sem repetir o texto enviado, sem cercas de código e sem explicações.',
@@ -701,17 +759,26 @@
         maxTokens: sizeTokens[store.data.ai.size],
         temperature: 0.45,
       });
-      const clean = response.replace(/^```[a-z]*\n?|```$/g, '').trim();
-      if (clean && editor.value().slice(0, editor.caret()) === text.slice(0, editor.caret())) {
-        suggestion = { text: clean.startsWith(context.trimStart()) ? clean.slice(context.trimStart().length).trim() : clean };
-      }
     } catch (error) {
       console.error(error);
       ai.lastError = String(error);
       store.notify('A IA local não respondeu desta vez.', 'error');
     } finally {
+      stop();
       suggesting = false;
       ai.busy = false;
+      activeStreamId = '';
+    }
+  }
+
+  /** Interrompe a geração em andamento; o texto já recebido fica. */
+  async function cancelSuggestion() {
+    const id = activeStreamId;
+    if (!id) return;
+    try {
+      await aiCancel(id);
+    } catch (error) {
+      console.error(error);
     }
   }
 
@@ -1126,6 +1193,9 @@
           <div class="suggestion-actions">
             <Button size="sm" variant="soft" onclick={acceptSuggestion}>Aceitar</Button>
             <Button size="sm" variant="ghost" onclick={() => (suggestion = null)}>Ignorar</Button>
+            {#if suggesting}
+              <Button size="sm" variant="ghost" onclick={cancelSuggestion}>Cancelar</Button>
+            {/if}
           </div>
         </div>
       {:else if suggesting}

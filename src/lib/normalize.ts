@@ -87,6 +87,8 @@ export function normalizeWorkspace(raw: unknown): Workspace {
           size: Number(attachment.size) || 0,
           binary: Boolean(attachment.binary),
           data: asString(attachment.data),
+          file: asString(attachment.file) || undefined,
+          hash: asString(attachment.hash) || undefined,
           path: asString(attachment.path) || undefined,
           createdAt: asString(attachment.createdAt, nowIso()),
         }),

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { ArrowRight, FileText, KeyRound, Paperclip, Search } from '@lucide/svelte';
+  import { saveBackup } from '$lib/backup';
   import { fileKind, fileKindInfo, stripFileExtension } from '$lib/formats';
   import { modals } from '$lib/modals.svelte';
-  import { openExternal, saveTextAs } from '$lib/native';
+  import { openExternal } from '$lib/native';
   import { store } from '$lib/workspace.svelte';
 
   interface PaletteItem {
@@ -61,6 +62,16 @@
         },
       },
       {
+        id: 'action-project-search',
+        label: 'Buscar em todos os arquivos',
+        hint: 'Ctrl Shift F',
+        group: 'Ações',
+        action: () => {
+          modals.projectSearch = true;
+          store.paletteOpen = false;
+        },
+      },
+      {
         id: 'action-settings',
         label: 'Configurações e aparência',
         hint: 'tema, IA, backup',
@@ -77,9 +88,7 @@
         group: 'Ações',
         action: () => {
           store.paletteOpen = false;
-          void saveTextAs(store.exportJson(), 'open-winlin-prompt-backup.json').then((path) => {
-            if (path) store.notify(`Backup salvo em ${path}.`);
-          });
+          void saveBackup();
         },
       },
       ...project.prompts.map((prompt) => ({

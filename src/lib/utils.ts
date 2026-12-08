@@ -111,6 +111,18 @@ export const uid = (prefix: string): string =>
 
 export const nowIso = (): string => new Date().toISOString();
 
+/** SHA-256 do conteúdo, em hexadecimal. Sem `crypto.subtle` devolve vazio. */
+export async function sha256Hex(value: string): Promise<string> {
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+    return Array.from(new Uint8Array(digest))
+      .map((byte) => byte.toString(16).padStart(2, '0'))
+      .join('');
+  } catch {
+    return '';
+  }
+}
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
   if (bytes < 1024) return `${bytes} B`;

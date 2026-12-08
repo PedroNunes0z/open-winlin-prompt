@@ -100,6 +100,7 @@ O build produz `.msi`/`.exe` (NSIS) no Windows e `.deb`/`.AppImage` no Linux. Os
 | `Ctrl+Shift+N` | Novo projeto |
 | `Ctrl+K` | Buscar arquivos, anexos, biblioteca e ações |
 | `Ctrl+F` / `Ctrl+H` | Localizar / localizar e substituir |
+| `Ctrl+Shift+F` | Buscar (e substituir) em todos os arquivos do projeto |
 | `Ctrl+G` | Ir para uma linha |
 | `Ctrl+S` | Salvar o workspace agora |
 | `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` | Desfazer / refazer a edição |
@@ -128,16 +129,21 @@ No desktop, o workspace é gravado de forma atômica em `workspace.json` dentro 
 - **Windows:** `%APPDATA%\com.pedronunes.openwinlinprompt\workspace.json`
 - **Linux:** `~/.local/share/com.pedronunes.openwinlinprompt/workspace.json`
 
-Na mesma pasta ficam `word-frequency.json` (palavras aprendidas) e `projects/`, com uma pasta por projeto:
+Na mesma pasta ficam `word-frequency.json` (palavras aprendidas), `secrets.json` (chaves de API, fora do workspace) e `projects/`, com uma pasta por projeto:
 
 ```text
 projects/Meu-projeto-1a2b3c4d/
 ├── prompts/*.{md,txt,csv,json,xml,yaml}
 ├── notas/*.md
+├── anexos/<id>.<ext>          # imagens, PDFs, áudio, vídeo…
 ├── historico/<arquivo>-<id>/<data>.<ext>
 ├── projeto.json
 └── LEIA-ME.txt
 ```
+
+Os backups do workspace ficam ao lado dele (`workspace.json.bak` e `.bak.2` até `.bak.5`, um a cada cinco minutos); se o arquivo principal não abrir, o app restaura o backup mais recente válido.
+
+Os anexos moram em arquivo, não dentro do `workspace.json`: o workspace guarda só nome, tipo, tamanho, hash e o caminho do anexo. O backup em `.json` traz os anexos embutidos de novo, e **Backup com as chaves** cifra as chaves de API com uma senha.
 
 O botão **Pasta do projeto** (barra lateral) abre a pasta do projeto ativo; **Pasta de dados** abre a raiz.
 

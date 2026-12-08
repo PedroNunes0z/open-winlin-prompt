@@ -22,8 +22,9 @@ import type {
   Workspace,
   WorkspaceView,
 } from './types';
-import { isTextFileName, joinPath, mimeFromName, nowIso, uid } from './utils';
+import { isTextFileName, joinPath, mimeFromName, nowIso, sha256Hex, uid } from './utils';
 import * as native from './native';
+import { secrets } from './secrets.svelte';
 import { wordbook } from './wordbook.svelte';
 
 export type SaveState = 'saved' | 'saving' | 'error';
@@ -74,8 +75,8 @@ class WorkspaceStore {
 
   #saveTimer: ReturnType<typeof setTimeout> | null = null;
   #toastId = 0;
-  #syncingProjects = false;
-  #syncQueued = false;
+  #syncPromise: Promise<void> | null = null;
+  #syncQueued: Promise<void> | null = null;
   #projectSyncError = false;
 
   /* ---------------- leitura ---------------- */
@@ -117,11 +118,24 @@ class WorkspaceStore {
     return [...this.project.prompts].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
+  /**
+   * Tamanho do workspace em bytes.
+   *
+   * É calculado quando o workspace é gravado (e não a cada leitura): o getter
+   * antigo fazia `JSON.stringify` do workspace inteiro toda vez que a barra
+   * lateral lia o valor, o que pesava em workspace grande.
+   */
   get storageBytes(): number {
+    return this.#storageBytes;
+  }
+
+  #storageBytes = $state(0);
+
+  #measureStorage(json: string): void {
     try {
-      return new Blob([JSON.stringify(this.data)]).size;
+      this.#storageBytes = new Blob([json]).size;
     } catch {
-      return 0;
+      this.#storageBytes = 0;
     }
   }
 
@@ -132,6 +146,7 @@ class WorkspaceStore {
       const raw = await native.loadWorkspaceRaw();
       this.data = raw ? normalizeWorkspace(JSON.parse(raw)) : createSeedWorkspace();
       if (!raw) await native.saveWorkspaceRaw(JSON.stringify(this.data));
+      this.#measureStorage(raw ?? JSON.stringify(this.data));
     } catch (error) {
       console.error('Não foi possível carregar o workspace:', error);
       this.notify('O workspace salvo não pôde ser lido. Começamos com um exemplo.', 'error');
@@ -140,8 +155,25 @@ class WorkspaceStore {
       await wordbook.init(this.data.projects);
       this.loaded = true;
       await this.syncProjectFiles();
+      await this.#migrateAttachments();
       if (this.project.folder) void this.refreshFolder();
     }
+  }
+
+  /**
+   * Anexos antigos guardavam os bytes no workspace: nesta primeira execução
+   * eles passam para arquivo do projeto, como os novos.
+   */
+  async #migrateAttachments(): Promise<void> {
+    let changed = false;
+    for (const project of this.data.projects) {
+      for (const attachment of project.attachments) {
+        if (!attachment.binary || !attachment.data || attachment.file) continue;
+        await this.#storeAttachment(attachment, project);
+        if (attachment.file) changed = true;
+      }
+    }
+    if (changed) await this.saveNow();
   }
 
   save(): void {
@@ -154,8 +186,9 @@ class WorkspaceStore {
   async saveNow(): Promise<void> {
     if (this.#saveTimer) clearTimeout(this.#saveTimer);
     try {
-      const json = JSON.stringify(this.data);
+      const json = this.#serialize();
       await native.saveWorkspaceRaw(json);
+      this.#measureStorage(json);
       this.saveState = 'saved';
       wordbook.refresh(this.data.projects);
       void this.syncProjectFiles();
@@ -163,6 +196,30 @@ class WorkspaceStore {
       console.error('Falha ao salvar:', error);
       this.saveState = 'error';
       this.notify('Não foi possível salvar o workspace.', 'error');
+    }
+  }
+
+  /**
+   * JSON do workspace sem os bytes dos anexos que já estão no disco.
+   *
+   * O conteúdo sai da memória só durante a serialização e volta logo depois:
+   * sem isso o `workspace.json` voltaria a carregar dezenas de MB em base64 a
+   * cada gravação, que é justamente o que guardar os anexos em arquivo evita.
+   */
+  #serialize(): string {
+    const detached: { attachment: Attachment; data: string }[] = [];
+    for (const project of this.data.projects) {
+      for (const attachment of project.attachments) {
+        if (attachment.file && attachment.data) {
+          detached.push({ attachment, data: attachment.data });
+          attachment.data = '';
+        }
+      }
+    }
+    try {
+      return JSON.stringify(this.data);
+    } finally {
+      for (const item of detached) item.attachment.data = item.data;
     }
   }
 
@@ -258,13 +315,30 @@ class WorkspaceStore {
     }
   }
 
-  /** Cria/atualiza a pasta real do projeto: prompts, notas e histórico. */
-  async syncProjectFiles(): Promise<void> {
-    if (this.#syncingProjects) {
-      this.#syncQueued = true;
-      return;
+  /**
+   * Cria/atualiza a pasta real do projeto: prompts, notas e histórico.
+   *
+   * A promessa resolve quando a gravação termina, para quem precisa do
+   * `storagePath` logo em seguida (anexos, por exemplo) poder esperar. Se já
+   * roda uma gravação, a chamada entra na fila e resolve depois dela.
+   */
+  syncProjectFiles(): Promise<void> {
+    if (this.#syncPromise) {
+      this.#syncQueued ??= this.#syncPromise.then(() => {
+        this.#syncQueued = null;
+        return this.syncProjectFiles();
+      });
+      return this.#syncQueued;
     }
-    this.#syncingProjects = true;
+    const run = this.#runProjectSync();
+    this.#syncPromise = run;
+    void run.finally(() => {
+      if (this.#syncPromise === run) this.#syncPromise = null;
+    });
+    return run;
+  }
+
+  async #runProjectSync(): Promise<void> {
     try {
       const results = await native.syncProjects(
         this.data.projects.map((project) => ({
@@ -298,6 +372,8 @@ class WorkspaceStore {
               mime: attachment.mime,
               size: attachment.size,
               path: attachment.path,
+              file: attachment.file,
+              hash: attachment.hash,
               createdAt: attachment.createdAt,
             })),
           },
@@ -318,12 +394,6 @@ class WorkspaceStore {
       if (!this.#projectSyncError) {
         this.#projectSyncError = true;
         this.notify('Os arquivos do projeto não puderam ser gravados no disco.', 'error');
-      }
-    } finally {
-      this.#syncingProjects = false;
-      if (this.#syncQueued) {
-        this.#syncQueued = false;
-        void this.syncProjectFiles();
       }
     }
   }
@@ -422,6 +492,49 @@ class WorkspaceStore {
 
   /* ---------------- anexos ---------------- */
 
+  /**
+   * Pasta do projeto no disco, criando-a se preciso. É onde ficam os arquivos
+   * de anexo, então quem grava ou lê espera por ela.
+   */
+  async #projectStorage(project: Project): Promise<string> {
+    if (!project.storagePath) await this.syncProjectFiles();
+    return project.storagePath;
+  }
+
+  /**
+   * Tira os bytes do anexo de dentro do workspace gravado: escreve em
+   * `anexos/` do projeto e deixa caminho + metadados. Na memória o conteúdo
+   * continua durante a sessão (prévia e miniatura funcionam na hora); o que
+   * vai para o `workspace.json` vai sem os bytes.
+   */
+  async #storeAttachment(attachment: Attachment, project: Project = this.project): Promise<void> {
+    if (!attachment.data || !attachment.binary) return;
+    const dir = await this.#projectStorage(project);
+    if (!dir) return;
+    try {
+      attachment.hash = attachment.hash || (await sha256Hex(attachment.data));
+      attachment.file = await native.writeAttachmentFile(
+        dir,
+        attachment.id,
+        attachment.name,
+        attachment.data,
+      );
+    } catch (error) {
+      console.error('Não foi possível guardar o anexo no disco:', error);
+      this.notify(`"${attachment.name}" ficou só na memória: o arquivo não pôde ser gravado.`, 'error');
+    }
+  }
+
+  /**
+   * Bytes do anexo: os que estão no workspace ou, quando o conteúdo já foi
+   * para o disco, os lidos do arquivo do projeto.
+   */
+  async attachmentData(attachment: Attachment): Promise<string> {
+    if (attachment.data) return attachment.data;
+    if (!attachment.file || !this.project.storagePath) return '';
+    return native.readFileBase64(joinPath(this.project.storagePath, attachment.file));
+  }
+
   async addAttachments(files: File[]): Promise<void> {
     for (const file of files) {
       if (file.size > 50 * 1024 * 1024) {
@@ -443,6 +556,7 @@ class WorkspaceStore {
           createdAt: nowIso(),
         };
         this.project.attachments.unshift(attachment);
+        await this.#storeAttachment(attachment);
         this.notify(`"${file.name}" anexado.`);
       } catch (error) {
         console.error(error);
@@ -461,7 +575,7 @@ class WorkspaceStore {
         this.notify(`"${file.name}" passa de 50 MB e ficou de fora.`, 'error');
         continue;
       }
-      this.project.attachments.unshift({
+      const attachment: Attachment = {
         id: uid('att'),
         name: file.name,
         mime: file.binary
@@ -472,7 +586,9 @@ class WorkspaceStore {
         data: file.data,
         path: file.path,
         createdAt: nowIso(),
-      });
+      };
+      this.project.attachments.unshift(attachment);
+      await this.#storeAttachment(attachment);
       added.push(file.name);
       this.notify(`"${file.name}" anexado.`);
     }
@@ -486,19 +602,27 @@ class WorkspaceStore {
   }
 
   deleteAttachment(id: string): void {
+    const removed = this.project.attachments.find((item) => item.id === id);
     this.project.attachments = this.project.attachments.filter((item) => item.id !== id);
     if (this.activeAttachmentId === id) {
       this.activeAttachmentId = null;
       this.view = 'editor';
+    }
+    if (removed?.file && this.project.storagePath) {
+      void native
+        .deleteAttachmentFile(this.project.storagePath, removed.file)
+        .catch((error) => console.error('Não foi possível apagar o arquivo do anexo:', error));
     }
     this.save();
   }
 
   /* ---------------- biblioteca ---------------- */
 
-  addApi(item: Omit<ApiItem, 'id' | 'createdAt'>): void {
-    this.project.apis.push({ ...item, id: uid('api'), createdAt: nowIso() });
+  addApi(item: Omit<ApiItem, 'id' | 'createdAt'>): ApiItem {
+    const api: ApiItem = { ...item, id: uid('api'), createdAt: nowIso() };
+    this.project.apis.push(api);
     this.save();
+    return api;
   }
 
   addIde(item: Omit<IdeItem, 'id' | 'createdAt'>): void {
@@ -515,6 +639,8 @@ class WorkspaceStore {
     if (kind === 'api') this.project.apis = this.project.apis.filter((item) => item.id !== id);
     if (kind === 'ide') this.project.ides = this.project.ides.filter((item) => item.id !== id);
     if (kind === 'website') this.project.websites = this.project.websites.filter((item) => item.id !== id);
+    /* A chave da API sai junto do item. */
+    if (kind === 'api') secrets.remove(id);
     this.save();
   }
 
@@ -586,8 +712,30 @@ class WorkspaceStore {
 
   /* ---------------- workspace ---------------- */
 
-  exportJson(): string {
-    return JSON.stringify(this.data, null, 2);
+  /**
+   * Backup do workspace em objeto, com os bytes dos anexos que moram no disco
+   * trazidos de volta (o workspace em si não os guarda).
+   */
+  async exportWorkspace(): Promise<Workspace> {
+    const copy = JSON.parse(JSON.stringify(this.data)) as Workspace;
+    for (const project of copy.projects) {
+      if (!project.storagePath) continue;
+      for (const attachment of project.attachments) {
+        if (attachment.data || !attachment.file) continue;
+        try {
+          attachment.data = await native.readFileBase64(
+            joinPath(project.storagePath, attachment.file),
+          );
+        } catch (error) {
+          console.error(`Anexo "${attachment.name}" não pôde entrar no backup:`, error);
+        }
+      }
+    }
+    return copy;
+  }
+
+  async exportJson(): Promise<string> {
+    return JSON.stringify(await this.exportWorkspace(), null, 2);
   }
 
   async importJson(text: string): Promise<boolean> {
@@ -597,6 +745,14 @@ class WorkspaceStore {
       for (const project of this.data.projects) project.storagePath = '';
       this.view = 'editor';
       this.activeAttachmentId = null;
+      await this.saveNow();
+      /* Anexos do backup chegam embutidos: voltam para o disco do projeto. */
+      await this.syncProjectFiles();
+      for (const project of this.data.projects) {
+        for (const attachment of project.attachments) {
+          await this.#storeAttachment(attachment, project);
+        }
+      }
       await this.saveNow();
       this.notify('Backup restaurado.');
       return true;

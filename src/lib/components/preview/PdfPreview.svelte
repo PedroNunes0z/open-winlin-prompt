@@ -18,7 +18,6 @@
     element.replaceChildren();
 
     const width = Math.max(320, Math.min(element.clientWidth || 720, 900));
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
 
     for (let number = 1; number <= pdf.numPages; number += 1) {
       if (token !== generation) return;
@@ -26,25 +25,58 @@
       if (token !== generation) return;
 
       const base = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: (width / base.width) * ratio });
+      /* Escala em CSS: o canvas é desenhado com mais resolução, mas ocupa
+         exatamente o tamanho em que a camada de texto é posicionada. */
+      const cssScale = width / base.width;
+      const cssViewport = page.getViewport({ scale: cssScale });
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      const viewport = page.getViewport({ scale: cssScale * ratio });
+
+      const pageHost = document.createElement('div');
+      pageHost.className = 'pdf-page-wrap';
+      pageHost.style.position = 'relative';
+      pageHost.style.width = `${Math.floor(cssViewport.width)}px`;
+      pageHost.style.height = `${Math.floor(cssViewport.height)}px`;
+      /* O pdf.js usa esta variável para posicionar o texto. */
+      pageHost.style.setProperty('--scale-factor', String(cssScale));
 
       const canvas = document.createElement('canvas');
       canvas.width = Math.floor(viewport.width);
       canvas.height = Math.floor(viewport.height);
       canvas.style.width = '100%';
-      canvas.style.height = 'auto';
+      canvas.style.height = '100%';
+      canvas.style.display = 'block';
       canvas.className = 'pdf-page';
       canvas.setAttribute('role', 'img');
       canvas.setAttribute('aria-label', `Página ${number} de ${pdf.numPages} de ${name}`);
-
-      const pageHost = document.createElement('div');
-      pageHost.className = 'pdf-page-wrap';
       pageHost.append(canvas);
+      /* A camada de texto mede fontes no DOM: a página entra antes de renderizar. */
       element.append(pageHost);
 
       const context = canvas.getContext('2d');
       if (!context) continue;
       await page.render({ canvasContext: context, viewport }).promise;
+      if (token !== generation) return;
+
+      /* Camada de texto: o PDF fica selecionável e copiável. */
+      try {
+        const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+        const textContent = await page.getTextContent();
+        if (token !== generation) return;
+        const layer = document.createElement('div');
+        layer.className = 'textLayer';
+        layer.setAttribute('aria-hidden', 'true');
+        pageHost.append(layer);
+        await new pdfjs.TextLayer({
+          textContentSource: textContent,
+          container: layer,
+          viewport: cssViewport,
+        }).render();
+      } catch (cause) {
+        /* Sem a camada de texto a página continua legível como imagem. */
+        console.error('A camada de texto do PDF falhou:', cause);
+      }
+
       page.cleanup();
     }
   }
@@ -137,7 +169,40 @@
   .pdf-pages :global(.pdf-page) {
     display: block;
     width: 100%;
-    height: auto;
+    height: 100%;
+  }
+
+  /*
+   * Camada de texto do pdf.js: as letras ficam transparentes sobre o canvas e
+   * só a seleção aparece, o que deixa o PDF copiável sem mudar o desenho.
+   */
+  .pdf-pages :global(.textLayer) {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    line-height: 1;
+    text-align: initial;
+    text-size-adjust: none;
+    forced-color-adjust: none;
+    transform-origin: 0 0;
+    z-index: 1;
+  }
+
+  .pdf-pages :global(.textLayer :is(span, br)) {
+    position: absolute;
+    color: transparent;
+    white-space: pre;
+    cursor: text;
+    transform-origin: 0% 0%;
+  }
+
+  .pdf-pages :global(.textLayer span.markedContent) {
+    top: 0;
+    height: 0;
+  }
+
+  .pdf-pages :global(.textLayer ::selection) {
+    background: color-mix(in srgb, var(--marker) 70%, transparent);
   }
 
   .pdf-status {

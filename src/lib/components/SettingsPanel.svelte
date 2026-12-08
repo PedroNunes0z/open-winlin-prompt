@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { Download, ExternalLink, RefreshCw, Upload } from '@lucide/svelte';
+  import { Download, ExternalLink, KeyRound, RefreshCw, Upload } from '@lucide/svelte';
   import { ai } from '$lib/ai-state.svelte';
-  import { openExternal, openTextFile, saveTextAs } from '$lib/native';
+  import { importBackup, saveBackup } from '$lib/backup';
+  import { openExternal, openTextFile } from '$lib/native';
+  import { secrets } from '$lib/secrets.svelte';
   import { updates } from '$lib/updates.svelte';
   import { store } from '$lib/workspace.svelte';
   import { formatDateTime } from '$lib/utils';
@@ -28,16 +30,16 @@
   );
 
   async function exportBackup() {
-    const path = await saveTextAs(store.exportJson(), 'open-winlin-prompt-backup.json');
-    if (!path) return;
-    store.data.backup = { lastAt: new Date().toISOString(), fileName: 'open-winlin-prompt-backup.json' };
-    store.save();
-    store.notify(`Backup salvo em ${path}.`);
+    await saveBackup();
+  }
+
+  async function exportBackupWithKeys() {
+    await saveBackup({ includeSecrets: true });
   }
 
   async function pickBackup() {
     const file = await openTextFile();
-    if (file) await store.importJson(file.contents);
+    if (file) await importBackup(file.contents);
   }
 
   async function setAiEnabled(value: boolean) {
@@ -161,6 +163,15 @@
         <Upload size={13} strokeWidth={1.8} /> Restaurar arquivo
       </Button>
     </div>
+    <div class="actions">
+      <Button variant="outline" size="sm" onclick={exportBackupWithKeys} disabled={!secrets.count()}>
+        <KeyRound size={13} strokeWidth={1.8} /> Backup com as chaves ({secrets.count()})
+      </Button>
+    </div>
+    <p class="hint">
+      As chaves de API ficam fora do workspace; o backup com chaves pede uma senha e as guarda
+      cifradas.
+    </p>
     {#if store.data.backup.lastAt}
       <p class="hint">Último backup: {formatDateTime(store.data.backup.lastAt)}</p>
     {/if}
