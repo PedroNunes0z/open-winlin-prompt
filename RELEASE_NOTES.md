@@ -1,23 +1,19 @@
-**Tela de Skills: instalar, descobrir e organizar as skills do `.agents`**
+**Correção na tela de Skills: acentos e espaçamento**
 
-Uma tela nova para cuidar das suas skills sem sair do app.
+Versão de manutenção da tela de Skills.
 
-### Suas skills instaladas
+### Caracteres
 
-- A tela lista o que está em `~/.agents/skills` — a mesma pasta que o `npx skills add -g` usa: nome, descrição do `SKILL.md`, origem (quando o lock do CLI registra), número de arquivos e data.
-- **Adicionar skill** por arquivo `.md`, por pasta com `SKILL.md` (uma ou várias skills de uma vez) ou por `.zip`, que é descompactado e gravado dentro da pasta da skill.
-- Cada skill abre o `SKILL.md` numa prévia, mostra a pasta no explorador ou pode ser removida.
+- Textos com acento (`é`, `í`, `º`, `…`) apareciam corrompidos (`Ã©`, `Ã­`, `â€¦`) na tela de Skills. Foram corrigidos, e o restante do projeto foi conferido para o mesmo problema.
 
-### Descobrir skills novas
+### Descobrir
 
-- **Em alta:** as mais instaladas do índice, juntando termos populares e sem repetir a mesma skill.
-- **Todas as skills:** a lista completa com campo de filtro.
-- **Pesquisar:** busca no índice do skills.sh, a mesma fonte que o `npx skills find` consulta.
-- **Ver o prompt** mostra o conteúdo de uma skill sem instalar (`npx skills use`); **Instalar** roda `npx skills add … -g -y`.
+- "Em alta" agora é uma faixa horizontal de cartas curtas, em vez de repetir a mesma lista que aparece logo abaixo em "Todas as skills".
+- Espaçamentos unificados entre as seções, campos com a mesma altura e melhor quebra de linha em janelas estreitas.
 
-### Node.js
+### Prévia da skill
 
-- Se o Node não estiver instalado, a tela avisa e oferece instalá-lo: com a sua confirmação, roda `winget install OpenJS.NodeJS.LTS` (no Linux, indica o gerenciador da distribuição).
+- O `SKILL.md` abre renderizado como Markdown (títulos, listas, tabelas e blocos de código), no mesmo estilo da prévia de arquivos do app, em vez de texto bruto.
 
 ### Instaladores
 

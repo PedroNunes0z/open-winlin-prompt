@@ -12,6 +12,7 @@
     Trash2,
   } from '@lucide/svelte';
   import { modals } from '$lib/modals.svelte';
+  import { renderMarkdown } from '$lib/markdown';
   import { pickPath, revealPath } from '$lib/native';
   import { skills } from '$lib/skills.svelte';
   import type { RemoteSkill } from '$lib/types';
@@ -40,6 +41,9 @@
   });
 
   const trending = $derived(skills.trending.slice(0, 6));
+
+  /* O SKILL.md é Markdown: usa a mesma renderização (já sanitizada) do app. */
+  const renderedPreview = $derived(previewText ? renderMarkdown(previewText) : '');
 
   $effect(() => {
     if (tab === 'discover') void skills.loadTrending();
@@ -85,7 +89,7 @@
   function removeSkill(name: string) {
     modals.ask({
       title: 'Remover skill?',
-      message: `"${name}" sai de ~/.agents/skills. A pasta Ã© apagada do disco.`,
+      message: `"${name}" sai de ~/.agents/skills. A pasta é apagada do disco.`,
       confirmLabel: 'Remover skill',
       action: () => void skills.remove(name),
     });
@@ -95,7 +99,7 @@
     modals.ask({
       title: 'Instalar o Node.js?',
       message:
-        'O Node.js nÃ£o foi encontrado. Ele Ã© necessÃ¡rio para instalar skills do Ã­ndice. O app vai rodar "winget install OpenJS.NodeJS.LTS".',
+        'O Node.js não foi encontrado. Ele é necessário para instalar skills do índice. O app vai rodar "winget install OpenJS.NodeJS.LTS".',
       confirmLabel: 'Instalar Node.js',
       action: () => void skills.installNode(),
     });
@@ -163,11 +167,11 @@
   <div class="body">
     {#if tab === 'installed'}
       {#if skills.loadingInstalled && !skills.installed.length}
-        <p class="hint">Lendo ~/.agents/skillsâ€¦</p>
+        <p class="hint">Lendo ~/.agents/skills…</p>
       {:else if !skills.installed.length}
         <div class="empty">
           <p>Nenhuma skill instalada ainda.</p>
-          <p class="hint">Use "Adicionar skill" ou instale uma pelo Ã­ndice em Descobrir.</p>
+          <p class="hint">Use "Adicionar skill" ou instale uma pelo índice em Descobrir.</p>
         </div>
       {:else}
         <ul class="skill-list">
@@ -209,8 +213,8 @@
         {#if skills.node && !skills.hasNode}
           <div class="node-card">
             <div>
-              <strong>O Node.js nÃ£o estÃ¡ instalado.</strong>
-              <p class="hint">Ele Ã© necessÃ¡rio para instalar skills do Ã­ndice (o CLI roda pelo npx).</p>
+              <strong>O Node.js não está instalado.</strong>
+              <p class="hint">Ele é necessário para instalar skills do índice (o CLI roda pelo npx).</p>
             </div>
             <Button size="sm" variant="primary" onclick={askInstallNode}>Instalar o Node.js</Button>
           </div>
@@ -223,7 +227,7 @@
           <input
             class="field"
             type="search"
-            placeholder="Pesquisar skill no Ã­ndice (ex.: react, design)"
+            placeholder="Pesquisar skill no índice (ex.: react, design)"
             aria-label="Pesquisar skill"
             bind:value={skills.query}
             onkeydown={(event) => {
@@ -245,28 +249,28 @@
         {#if trending.length && !skills.results.length}
           <section class="section">
             <h3>Em alta</h3>
-            <ul class="remote-list remote-list--trending">
+            <ul class="trend-strip">
               {#each trending as skill (skill.id)}
-                <li class="remote">
-                  <div class="remote-text">
-                    <span class="remote-name">{skill.name}</span>
-                    <span class="remote-source">{skill.source}</span>
-                  </div>
-                  <span class="installs">{installs.format(skill.installs)}</span>
-                  <div class="remote-actions">
-                    <button type="button" class="icon-btn" title="Ver o prompt" onclick={() => void openRemote(skill)}>
-                      <Eye size={13} strokeWidth={1.8} />
-                    </button>
-                    <button
-                      type="button"
-                      class="icon-btn"
-                      title="Instalar"
-                      disabled={!skills.hasNode || Boolean(skills.busy)}
-                      onclick={() => void skills.install(skill)}
-                    >
-                      <Download size={13} strokeWidth={1.8} />
-                    </button>
-                  </div>
+                <li class="trend-card">
+                  <span class="remote-name" title={skill.name}>{skill.name}</span>
+                  <span class="remote-source" title={skill.source}>{skill.source}</span>
+                  <span class="trend-foot">
+                    <span class="installs">{installs.format(skill.installs)}</span>
+                    <span class="remote-actions">
+                      <button type="button" class="icon-btn" title="Ver o prompt" onclick={() => void openRemote(skill)}>
+                        <Eye size={13} strokeWidth={1.8} />
+                      </button>
+                      <button
+                        type="button"
+                        class="icon-btn"
+                        title="Instalar"
+                        disabled={!skills.hasNode || Boolean(skills.busy)}
+                        onclick={() => void skills.install(skill)}
+                      >
+                        <Download size={13} strokeWidth={1.8} />
+                      </button>
+                    </span>
+                  </span>
                 </li>
               {/each}
             </ul>
@@ -285,7 +289,7 @@
             />
           </div>
           {#if skills.loadingRemote && !allRemote.length}
-            <p class="hint">Consultando o Ã­ndice do skills.shâ€¦</p>
+            <p class="hint">Consultando o índice do skills.sh…</p>
           {:else if !filteredRemote.length}
             <p class="hint">{allRemote.length ? 'Nada com esse filtro.' : 'Nenhuma skill carregada ainda.'}</p>
           {:else}
@@ -321,8 +325,8 @@
   </div>
 </div>
 
-<Dialog bind:open={previewOpen} title={previewTitle} description="ConteÃºdo do SKILL.md">
-  <pre class="preview">{previewText}</pre>
+<Dialog bind:open={previewOpen} title={previewTitle} description="Conteúdo do SKILL.md" class="preview-dialog">
+  <div class="doc preview">{@html renderedPreview}</div>
 </Dialog>
 
 <style>
@@ -448,7 +452,7 @@
   }
 
   .hint {
-    margin: 0 0 8px;
+    margin: 0;
     font-size: 11.5px;
     color: var(--muted-foreground);
   }
@@ -458,7 +462,7 @@
   }
 
   .error {
-    margin: 0 0 10px;
+    margin: 0;
     padding: 8px 10px;
     border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--border));
     border-radius: 7px;
@@ -582,7 +586,7 @@
   .discover {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
 
   .node-card {
@@ -608,19 +612,21 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-wrap: wrap;
     color: var(--muted-foreground);
   }
 
   .search-row .field {
     flex: 1;
+    min-width: 180px;
   }
 
   .section {
-    margin-top: 6px;
+    margin: 0;
   }
 
   .section h3 {
-    margin: 10px 0 6px;
+    margin: 0 0 8px;
     font-family: var(--font-mono);
     font-size: 10px;
     font-weight: 500;
@@ -635,23 +641,24 @@
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
+    margin-bottom: 8px;
   }
 
   .section-head h3 {
-    margin-bottom: 0;
+    margin: 0;
   }
 
   .field--filter {
-    width: min(220px, 40vw);
-    height: 26px;
-    font-size: 11.5px;
+    width: min(240px, 42vw);
+    height: 32px;
+    font-size: 12px;
   }
 
   .remote {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 6px 10px;
+    padding: 8px 10px;
     border: 1px solid var(--border);
     border-radius: 7px;
     background: var(--surface);
@@ -693,23 +700,53 @@
     color: var(--muted-foreground);
   }
 
-  .remote-list--trending .remote {
-    border-color: color-mix(in srgb, var(--accent) 24%, var(--border));
+  /* Em alta: uma faixa horizontal, para não repetir a lista logo abaixo. */
+  .trend-strip {
+    list-style: none;
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    padding: 0 0 4px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+  }
+
+  .trend-card {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    flex: 0 0 208px;
+    min-width: 0;
+    padding: 9px 10px;
+    border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+    border-radius: 8px;
+    background: var(--surface);
+    scroll-snap-align: start;
+  }
+
+  .trend-card .remote-name {
+    font-weight: 500;
+  }
+
+  .trend-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 7px;
   }
 
   .preview {
-    margin: 0;
     max-height: 56vh;
     overflow: auto;
-    padding: 12px 14px;
+    padding: 14px 18px;
     border: 1px solid var(--border);
     border-radius: 8px;
-    background: var(--surface-2);
-    font-family: var(--font-mono);
-    font-size: 11.5px;
-    line-height: 1.6;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    color: var(--foreground);
+    background: var(--surface);
+  }
+
+  /* O diálogo da prévia aproveita a largura para ler Markdown. */
+  :global(.preview-dialog) {
+    max-width: min(780px, calc(100vw - 48px));
   }
 </style>
