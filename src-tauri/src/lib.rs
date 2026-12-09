@@ -578,6 +578,532 @@ fn storage_dir(app: tauri::AppHandle) -> Result<String, String> {
     Ok(data_dir(&app)?.to_string_lossy().to_string())
 }
 
+/* ---------------- skills (.agents) ---------------- */
+
+/// Pasta das skills instaladas: `~/.agents/skills`, a mesma que o
+/// `npx skills add -g` usa. O app só lê e escreve ali.
+fn skills_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let home = app
+        .path()
+        .home_dir()
+        .map_err(|error| format!("Pasta do usuário indisponível: {error}"))?;
+    Ok(home.join(".agents").join("skills"))
+}
+
+/// Nome de skill aceito: um só componente de caminho, sem escapar da pasta.
+fn safe_skill_name(name: &str) -> Result<String, String> {
+    let clean = safe_name(name, "skill");
+    if clean != name.trim() || clean.is_empty() {
+        return Err(format!("Nome de skill inválido: {name}"));
+    }
+    Ok(clean)
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalSkill {
+    name: String,
+    title: String,
+    description: String,
+    files: usize,
+    /// Modificação do SKILL.md em milissegundos desde 1970.
+    updated_at: u64,
+    source: String,
+}
+
+/// Lê o frontmatter do SKILL.md: `name`, e `description` (simples ou em bloco).
+fn parse_skill_frontmatter(markdown: &str) -> (String, String) {
+    let mut title = String::new();
+    let mut description = String::new();
+    let mut lines = markdown.lines();
+    if lines.next().map(str::trim) != Some("---") {
+        return (title, description);
+    }
+    let mut field = "";
+    for line in lines {
+        let trimmed = line.trim();
+        if trimmed == "---" {
+            break;
+        }
+        let indented = line.starts_with(' ') || line.starts_with('\t');
+        if indented {
+            if field == "description" && !trimmed.is_empty() {
+                description.push(' ');
+                description.push_str(trimmed);
+            }
+            continue;
+        }
+        field = "";
+        if let Some(value) = trimmed.strip_prefix("name:") {
+            title = value.trim().trim_matches(['"', '\'']).to_string();
+            field = "name";
+        } else if let Some(value) = trimmed.strip_prefix("description:") {
+            let value = value.trim().trim_matches(['"', '\'']);
+            if value != ">" && value != "|" {
+                description.push_str(value);
+            }
+            field = "description";
+        }
+    }
+    (title, description.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+fn count_files(dir: &Path) -> usize {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|entry| {
+            let path = entry.path();
+            if path.is_dir() {
+                count_files(&path)
+            } else {
+                1
+            }
+        })
+        .sum()
+}
+
+fn copy_tree(from: &Path, to: &Path) -> Result<usize, String> {
+    fs::create_dir_all(to).map_err(|error| format!("Pasta de destino: {error}"))?;
+    let entries = fs::read_dir(from).map_err(|error| format!("Leitura da pasta: {error}"))?;
+    let mut copied = 0;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let target = to.join(entry.file_name());
+        if path.is_dir() {
+            copied += copy_tree(&path, &target)?;
+        } else if fs::copy(&path, &target).is_ok() {
+            copied += 1;
+        }
+    }
+    Ok(copied)
+}
+
+fn skill_source(lock: &Path, name: &str) -> String {
+    let Ok(raw) = fs::read_to_string(lock) else {
+        return String::new();
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return String::new();
+    };
+    value
+        .get("skills")
+        .and_then(|skills| skills.get(name))
+        .and_then(|item| item.get("source"))
+        .and_then(|source| source.as_str())
+        .unwrap_or_default()
+        .to_string()
+}
+
+#[tauri::command]
+fn skills_root(app: tauri::AppHandle) -> Result<String, String> {
+    Ok(skills_dir(&app)?.to_string_lossy().to_string())
+}
+
+/// Skills instaladas em `~/.agents/skills`, com o título e a origem de cada uma.
+#[tauri::command]
+fn list_skills(app: tauri::AppHandle) -> Result<Vec<LocalSkill>, String> {
+    let dir = skills_dir(&app)?;
+    if !dir.exists() {
+        return Ok(Vec::new());
+    }
+    let home = app
+        .path()
+        .home_dir()
+        .map_err(|error| format!("Pasta do usuário indisponível: {error}"))?;
+    let lock = home.join(".agents").join(".skill-lock.json");
+
+    let entries = fs::read_dir(&dir).map_err(|error| format!("Leitura das skills: {error}"))?;
+    let mut skills = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        let manifest = path.join("SKILL.md");
+        let markdown = fs::read_to_string(&manifest).unwrap_or_default();
+        let (title, description) = parse_skill_frontmatter(&markdown);
+        let updated_at = fs::metadata(&manifest)
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map(|duration| duration.as_millis() as u64)
+            .unwrap_or(0);
+        skills.push(LocalSkill {
+            title: if title.is_empty() { name.clone() } else { title },
+            description,
+            files: count_files(&path),
+            updated_at,
+            source: skill_source(&lock, &name),
+            name,
+        });
+    }
+    skills.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    Ok(skills)
+}
+
+/// Conteúdo do SKILL.md de uma skill instalada.
+#[tauri::command]
+fn read_skill(app: tauri::AppHandle, name: String) -> Result<String, String> {
+    let name = safe_skill_name(&name)?;
+    let path = skills_dir(&app)?.join(name).join("SKILL.md");
+    fs::read_to_string(&path).map_err(|error| format!("Não foi possível ler a skill: {error}"))
+}
+
+/// Remove uma skill instalada.
+#[tauri::command]
+fn delete_skill(app: tauri::AppHandle, name: String) -> Result<(), String> {
+    let name = safe_skill_name(&name)?;
+    let dir = skills_dir(&app)?.join(name);
+    if dir.exists() {
+        fs::remove_dir_all(&dir)
+            .map_err(|error| format!("Não foi possível remover a skill: {error}"))?;
+    }
+    Ok(())
+}
+
+/// Importa uma SKILL de um arquivo `.md` ou de uma pasta (com SKILL.md).
+#[tauri::command]
+fn import_skill(app: tauri::AppHandle, path: String) -> Result<Vec<String>, String> {
+    let source = PathBuf::from(&path);
+    let root = skills_dir(&app)?;
+    fs::create_dir_all(&root).map_err(|error| format!("Pasta de skills: {error}"))?;
+    let mut imported = Vec::new();
+
+    if source.is_file() {
+        let extension = source
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if extension != "md" {
+            return Err("Só arquivos .md entram por aqui; pastas e .zip têm o seu caminho.".to_string());
+        }
+        let stem = source
+            .file_stem()
+            .and_then(|value| value.to_str())
+            .unwrap_or("skill");
+        let name = safe_name(stem, "skill");
+        let target = root.join(&name);
+        fs::create_dir_all(&target).map_err(|error| format!("Pasta da skill: {error}"))?;
+        fs::copy(&source, target.join("SKILL.md"))
+            .map_err(|error| format!("Cópia da skill: {error}"))?;
+        imported.push(name);
+        return Ok(imported);
+    }
+
+    if !source.is_dir() {
+        return Err("O caminho escolhido não existe.".to_string());
+    }
+
+    /* A pasta escolhida é a skill (tem SKILL.md) ou contém várias skills. */
+    let mut candidates = Vec::new();
+    if source.join("SKILL.md").is_file() {
+        candidates.push(source.clone());
+    } else if let Ok(entries) = fs::read_dir(&source) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() && path.join("SKILL.md").is_file() {
+                candidates.push(path);
+            }
+        }
+    }
+    if candidates.is_empty() {
+        return Err("Nenhum SKILL.md encontrado na pasta escolhida.".to_string());
+    }
+
+    for candidate in candidates {
+        let raw_name = candidate
+            .file_name()
+            .and_then(|value| value.to_str())
+            .unwrap_or("skill");
+        let name = safe_name(raw_name, "skill");
+        let target = root.join(&name);
+        if target.exists() {
+            fs::remove_dir_all(&target).map_err(|error| format!("Substituição da skill: {error}"))?;
+        }
+        copy_tree(&candidate, &target)?;
+        imported.push(name);
+    }
+    Ok(imported)
+}
+
+#[derive(Debug, Deserialize)]
+struct SkillFileInput {
+    path: String,
+    /// Conteúdo do arquivo em base64.
+    data: String,
+}
+
+/// Grava os arquivos de uma skill (usado na importação de `.zip`, que o
+/// front-end descompacta): cada caminho é relativo e fica dentro da skill.
+#[tauri::command]
+fn write_skill_files(
+    app: tauri::AppHandle,
+    name: String,
+    files: Vec<SkillFileInput>,
+) -> Result<String, String> {
+    use base64::Engine;
+    let name = safe_name(&name, "skill");
+    let target = skills_dir(&app)?.join(&name);
+    if target.exists() {
+        fs::remove_dir_all(&target).map_err(|error| format!("Substituição da skill: {error}"))?;
+    }
+    fs::create_dir_all(&target).map_err(|error| format!("Pasta da skill: {error}"))?;
+
+    let mut written = 0;
+    for file in files {
+        let relative = Path::new(&file.path);
+        if relative.components().next().is_none()
+            || relative
+                .components()
+                .any(|component| !matches!(component, Component::Normal(_)))
+        {
+            return Err(format!("Caminho inválido dentro do .zip: {}", file.path));
+        }
+        let destination = target.join(relative);
+        if let Some(parent) = destination.parent() {
+            fs::create_dir_all(parent).map_err(|error| format!("Pasta do arquivo: {error}"))?;
+        }
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(file.data.as_bytes())
+            .map_err(|error| format!("Arquivo inválido ({}): {error}", file.path))?;
+        fs::write(&destination, bytes)
+            .map_err(|error| format!("Não foi possível gravar {}: {error}", file.path))?;
+        written += 1;
+    }
+    Ok(format!("{name} ({written} arquivos)"))
+}
+
+/* ---------------- skills remotas (skills.sh) e npx ---------------- */
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct RemoteSkill {
+    id: String,
+    source: String,
+    skill_id: String,
+    name: String,
+    installs: u64,
+}
+
+/// Percent-encoding mínimo para a busca (o projeto não tem crate de URL).
+fn encode_query(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
+            b' ' => out.push('+'),
+            other => out.push_str(&format!("%{other:02X}")),
+        }
+    }
+    out
+}
+
+async fn fetch_skills(query: &str) -> Result<Vec<RemoteSkill>, String> {
+    let url = format!("https://skills.sh/api/search?q={}", encode_query(query));
+    let response = client()?
+        .get(&url)
+        .timeout(Duration::from_secs(12))
+        .send()
+        .await
+        .map_err(|error| format!("A busca de skills não respondeu: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("A busca de skills respondeu {}", response.status()));
+    }
+    let payload: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|error| format!("Resposta inesperada da busca: {error}"))?;
+    let items = payload
+        .get("skills")
+        .and_then(|value| value.as_array())
+        .cloned()
+        .unwrap_or_default();
+    Ok(items
+        .iter()
+        .map(|item| RemoteSkill {
+            id: item.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+            source: item.get("source").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+            skill_id: item.get("skillId").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+            name: item.get("name").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+            installs: item.get("installs").and_then(|v| v.as_u64()).unwrap_or(0),
+        })
+        .filter(|skill| !skill.name.is_empty())
+        .collect())
+}
+
+/// Busca no índice do skills.sh (a mesma fonte do `npx skills find`).
+#[tauri::command]
+async fn search_remote_skills(query: String) -> Result<Vec<RemoteSkill>, String> {
+    fetch_skills(&query).await
+}
+
+/// "Mais famosas": junta termos populares, remove repetidas e ordena por instalações.
+#[tauri::command]
+async fn popular_remote_skills() -> Result<Vec<RemoteSkill>, String> {
+    const SEEDS: [&str; 5] = ["react", "design", "review", "agent", "typescript"];
+    let mut all: Vec<RemoteSkill> = Vec::new();
+    let mut last_error = String::new();
+    for seed in SEEDS {
+        match fetch_skills(seed).await {
+            Ok(mut items) => all.append(&mut items),
+            Err(error) => last_error = error,
+        }
+    }
+    if all.is_empty() {
+        return Err(if last_error.is_empty() {
+            "Nenhuma skill encontrada.".to_string()
+        } else {
+            last_error
+        });
+    }
+    all.sort_by(|a, b| b.installs.cmp(&a.installs));
+    /* A mesma skill aparece em mais de um termo: fica a primeira (mais instalada). */
+    let mut seen = HashSet::new();
+    all.retain(|skill| seen.insert(skill.id.clone()));
+    all.truncate(60);
+    Ok(all)
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NodeStatus {
+    installed: bool,
+    version: String,
+}
+
+/// O Node.js (e o npx) é o que roda o CLI `skills`.
+#[tauri::command]
+async fn node_status() -> Result<NodeStatus, String> {
+    let output = tauri::async_runtime::spawn_blocking(|| {
+        std::process::Command::new("node").arg("--version").output()
+    })
+    .await
+    .map_err(|error| format!("Não foi possível verificar o Node.js: {error}"))?;
+
+    match output {
+        Ok(output) if output.status.success() => Ok(NodeStatus {
+            installed: true,
+            version: String::from_utf8_lossy(&output.stdout).trim().to_string(),
+        }),
+        _ => Ok(NodeStatus {
+            installed: false,
+            version: String::new(),
+        }),
+    }
+}
+
+/// Instala o Node.js LTS pelo winget (no Windows). No Linux, orienta o passo.
+#[tauri::command]
+async fn install_node() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = tauri::async_runtime::spawn_blocking(|| {
+            std::process::Command::new("winget")
+                .args([
+                    "install",
+                    "--id",
+                    "OpenJS.NodeJS.LTS",
+                    "-e",
+                    "--accept-package-agreements",
+                    "--accept-source-agreements",
+                ])
+                .output()
+        })
+        .await
+        .map_err(|error| format!("Não foi possível iniciar o winget: {error}"))?
+        .map_err(|error| format!("O winget não está disponível: {error}"))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+        if output.status.success() {
+            Ok(stdout)
+        } else {
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            Err(format!("{}\n{}", stdout.trim(), stderr.trim()).trim().to_string())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Instale o Node.js pelo gerenciador da sua distribuição (ex.: sudo apt install nodejs npm).".to_string())
+    }
+}
+
+/// Só aceita referências de skill simples: sem espaços nem símbolos de shell.
+fn safe_package_ref(reference: &str) -> Result<String, String> {
+    let value = reference.trim();
+    if value.is_empty() || value.len() > 200 {
+        return Err("Referência de skill vazia.".to_string());
+    }
+    if !value
+        .chars()
+        .all(|character| character.is_ascii_alphanumeric() || matches!(character, '@' | '/' | '-' | '_' | '.' | ':'))
+    {
+        return Err(format!("Referência de skill inválida: {reference}"));
+    }
+    Ok(value.to_string())
+}
+
+/// Roda o CLI `skills` pelo npx. No Windows o `npx` é um `.cmd`, então precisa do cmd.
+fn run_npx(args: Vec<String>) -> Result<String, String> {
+    #[cfg(windows)]
+    let mut command = {
+        let mut command = std::process::Command::new("cmd");
+        command.arg("/C").arg("npx");
+        command
+    };
+    #[cfg(not(windows))]
+    let mut command = std::process::Command::new("npx");
+
+    let output = command
+        .arg("--yes")
+        .args(&args)
+        .output()
+        .map_err(|error| format!("O npx não está disponível: {error}"))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    if output.status.success() {
+        Ok(stdout)
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        let message = format!("{}\n{}", stdout.trim(), stderr.trim());
+        Err(message.trim().to_string())
+    }
+}
+
+/// Instala globalmente: `npx skills add <ref> -g -y`.
+#[tauri::command]
+async fn install_skill(reference: String) -> Result<String, String> {
+    let reference = safe_package_ref(&reference)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        run_npx(vec![
+            "skills".to_string(),
+            "add".to_string(),
+            reference,
+            "-g".to_string(),
+            "-y".to_string(),
+        ])
+    })
+    .await
+    .map_err(|error| format!("A instalação não terminou: {error}"))?
+}
+
+/// Mostra o prompt de uma skill sem instalar: `npx skills use <ref>`.
+#[tauri::command]
+async fn preview_skill(reference: String) -> Result<String, String> {
+    let reference = safe_package_ref(&reference)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        run_npx(vec!["skills".to_string(), "use".to_string(), reference])
+    })
+    .await
+    .map_err(|error| format!("A leitura da skill não terminou: {error}"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -787,6 +1313,41 @@ mod tests {
         assert_eq!(safe_attachment_id("att_1234-abcd"), "att_1234-abcd");
         assert_eq!(safe_attachment_id("../../fora"), "fora");
         assert_eq!(safe_attachment_id(""), "anexo");
+    }
+
+    #[test]
+    fn skill_frontmatter_reads_name_and_description() {
+        let (name, description) = parse_skill_frontmatter(
+            "---\nname: ponytail\ndescription: >\n  Lazy senior dev mode:\n  the smallest change.\n---\n\n# Corpo",
+        );
+        assert_eq!(name, "ponytail");
+        assert_eq!(description, "Lazy senior dev mode: the smallest change.");
+
+        let (name, description) =
+            parse_skill_frontmatter("---\nname: \"com aspas\"\ndescription: uma linha\n---\n");
+        assert_eq!(name, "com aspas");
+        assert_eq!(description, "uma linha");
+
+        let (name, description) = parse_skill_frontmatter("# sem frontmatter");
+        assert_eq!(name, "");
+        assert_eq!(description, "");
+    }
+
+    #[test]
+    fn skill_names_and_references_stay_inside_the_folder() {
+        assert_eq!(safe_skill_name("ponytail").unwrap(), "ponytail");
+        assert!(safe_skill_name("../fora").is_err());
+        assert!(safe_skill_name("a/b").is_err());
+        assert!(safe_skill_name("").is_err());
+
+        assert!(safe_package_ref("vercel-labs/agent-skills@vercel-react-best-practices").is_ok());
+        assert!(safe_package_ref("react").is_ok());
+        assert!(safe_package_ref("skill & del").is_err());
+        assert!(safe_package_ref("a; b").is_err());
+        assert!(safe_package_ref("").is_err());
+
+        assert_eq!(encode_query("react hooks"), "react+hooks");
+        assert_eq!(encode_query("ação"), "a%C3%A7%C3%A3o");
     }
 }
 
@@ -1211,6 +1772,18 @@ pub fn run() {
             write_text_file,
             open_with_system,
             reveal_in_explorer,
+            skills_root,
+            list_skills,
+            read_skill,
+            delete_skill,
+            import_skill,
+            write_skill_files,
+            search_remote_skills,
+            popular_remote_skills,
+            node_status,
+            install_node,
+            install_skill,
+            preview_skill,
             ai_status,
             ai_generate,
             ai_generate_stream,

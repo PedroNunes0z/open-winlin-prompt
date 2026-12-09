@@ -47,6 +47,7 @@ O aplicativo é só para **desktop (Windows e Linux)**.
 - **Sugestões de palavras** — o editor aprende as palavras mais usadas em `word-frequency.json` e completa o que você está digitando; `Tab` aceita, `Esc` fecha;
 - **Arquivos por projeto** — no desktop, cada projeto ganha uma pasta em `projects/` com os arquivos de texto, notas em Markdown, `projeto.json` e versões anteriores em `historico/`;
 - **IA local opcional** — sugestões de continuação (`Ctrl+Espaço`), além de *Reduzir*, *Aumentar* e *Gramática* sobre o texto selecionado, com a barra aparecendo junto da seleção;
+- **Skills do `.agents`** — gerencia as skills de `~/.agents/skills`: adiciona por `.md`, pasta ou `.zip`, abre o `SKILL.md`, mostra a pasta e remove; e descobre novas no índice do skills.sh (em alta, busca, ver o prompt e instalar pelo `npx skills`, com aviso e instalação do Node.js quando falta);
 - **Temas claro e escuro** com seis cores de destaque, sem glassmorphism (funciona bem também em WebKitGTK/Wayland);
 - **Layout responsivo** — barra de título, de formatação e painéis se ajustam a janelas estreitas;
 - **Workspace salvo automaticamente** em arquivo no desktop, com exportar/restaurar em `.json`.

@@ -12,6 +12,7 @@
     RefreshCw,
     RotateCcw,
     StickyNote,
+    Sparkles,
     Terminal,
     Trash2,
     X,
@@ -20,6 +21,7 @@
   import { fileKind, stripFileExtension } from '$lib/formats';
   import { modals, type LibraryKind } from '$lib/modals.svelte';
   import { openExternal, normalizeExternalUrl, pickFolderPath, revealPath, revealProjectFolder } from '$lib/native';
+  import { skills } from '$lib/skills.svelte';
   import { store } from '$lib/workspace.svelte';
   import { formatBytes } from '$lib/utils';
   import AttachmentThumb from './AttachmentThumb.svelte';
@@ -182,6 +184,16 @@
       <StickyNote size={14} strokeWidth={1.7} />
       <span>Notas e lembretes</span>
       <span class="nav-count">{project.notes.length}</span>
+    </button>
+    <button
+      type="button"
+      class="nav-row"
+      data-active={store.view === 'skills'}
+      onclick={() => (store.view = 'skills')}
+    >
+      <Sparkles size={14} strokeWidth={1.7} />
+      <span>Skills</span>
+      <span class="nav-count">{skills.installed.length}</span>
     </button>
   </nav>
 

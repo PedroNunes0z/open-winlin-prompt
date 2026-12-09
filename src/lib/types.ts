@@ -118,4 +118,32 @@ export interface Workspace {
   backup: { lastAt: string; fileName: string };
 }
 
-export type WorkspaceView = 'editor' | 'board' | 'notes' | 'attachment';
+export type WorkspaceView = 'editor' | 'board' | 'notes' | 'attachment' | 'skills';
+
+/* ---------------- skills ---------------- */
+
+/** Skill instalada em `~/.agents/skills`. */
+export interface LocalSkill {
+  name: string;
+  title: string;
+  description: string;
+  files: number;
+  /** Modificação do SKILL.md em milissegundos desde 1970. */
+  updatedAt: number;
+  source: string;
+}
+
+/** Skill do índice do skills.sh. */
+export interface RemoteSkill {
+  id: string;
+  source: string;
+  skillId: string;
+  name: string;
+  installs: number;
+}
+
+export interface NodeStatus {
+  installed: boolean;
+  version: string;
+}
+

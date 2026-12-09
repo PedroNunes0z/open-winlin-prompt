@@ -35,6 +35,7 @@
   import FileKindBadge from './FileKindBadge.svelte';
   import NotesView from './NotesView.svelte';
   import PreviewPane from './PreviewPane.svelte';
+  import SkillsView from './SkillsView.svelte';
 
   let splitEl = $state<HTMLDivElement | null>(null);
   let dragging = $state(false);
@@ -370,6 +371,8 @@
     <NotesView />
   {:else if store.view === 'attachment'}
     <AttachmentView />
+  {:else if store.view === 'skills'}
+    <SkillsView />
   {:else}
     <div class="split" bind:this={splitEl}>
       <div

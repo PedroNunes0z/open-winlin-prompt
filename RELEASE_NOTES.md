@@ -1,40 +1,23 @@
-**Anexos fora do workspace, backup rotativo, PDF copiável e IA em streaming**
+**Tela de Skills: instalar, descobrir e organizar as skills do `.agents`**
 
-Versão de fundo: mexe em onde os dados pesados ficam guardados e deixa várias partes do dia a dia mais leves.
+Uma tela nova para cuidar das suas skills sem sair do app.
 
-### Anexos em arquivo, não dentro do workspace
+### Suas skills instaladas
 
-- Imagens, PDFs, áudios e vídeos agora ficam em `anexos/` dentro da pasta do projeto, com nome, tipo, tamanho, hash e caminho no workspace. O `workspace.json` deixa de carregar dezenas de MB em base64 a cada gravação.
-- Anexos antigos são migrados sozinhos na primeira abertura.
-- A prévia, a miniatura e o download continuam lendo o arquivo do disco quando preciso, e o backup `.json` traz os anexos embutidos de novo.
+- A tela lista o que está em `~/.agents/skills` — a mesma pasta que o `npx skills add -g` usa: nome, descrição do `SKILL.md`, origem (quando o lock do CLI registra), número de arquivos e data.
+- **Adicionar skill** por arquivo `.md`, por pasta com `SKILL.md` (uma ou várias skills de uma vez) ou por `.zip`, que é descompactado e gravado dentro da pasta da skill.
+- Cada skill abre o `SKILL.md` numa prévia, mostra a pasta no explorador ou pode ser removida.
 
-### Chaves de API fora do workspace
+### Descobrir skills novas
 
-- As chaves saem do `workspace.json` e vão para `secrets.json`, gravado pelo Rust com permissão só do dono no Linux.
-- As chaves que já estavam salvas no workspace são movidas automaticamente.
-- **Backup com as chaves** em Configurações: cifra as chaves com senha (PBKDF2 + AES-GCM) e pede a senha de novo ao restaurar.
+- **Em alta:** as mais instaladas do índice, juntando termos populares e sem repetir a mesma skill.
+- **Todas as skills:** a lista completa com campo de filtro.
+- **Pesquisar:** busca no índice do skills.sh, a mesma fonte que o `npx skills find` consulta.
+- **Ver o prompt** mostra o conteúdo de uma skill sem instalar (`npx skills use`); **Instalar** roda `npx skills add … -g -y`.
 
-### Backup automático rotativo
+### Node.js
 
-- Antes de sobrescrever, o app guarda `workspace.json.bak` e mais quatro versões (`.bak.2` a `.bak.5`), uma a cada cinco minutos.
-- Se o arquivo principal não abrir, o app restaura o backup mais recente válido em vez de começar do zero.
-
-### PDF copiável
-
-- A prévia do PDF ganhou a camada de texto do pdf.js: dá para selecionar e copiar trechos da página, com o desenho intacto.
-
-### IA local em streaming
-
-- A continuação aparece enquanto o modelo escreve, com botão **Cancelar** para interromper.
-
-### Busca no projeto
-
-- **Ctrl+Shift+F** (ou a paleta de comandos) procura em todos os arquivos do projeto, mostra as ocorrências agrupadas por arquivo com a linha e o trecho, salta direto para a ocorrência e substitui tudo de uma vez.
-
-### Desempenho
-
-- A numeração de linhas só mede as linhas que mudaram, em vez de percorrer o arquivo inteiro a cada tecla.
-- O tamanho do workspace mostrado na barra lateral é calculado na gravação, não a cada leitura.
+- Se o Node não estiver instalado, a tela avisa e oferece instalá-lo: com a sua confirmação, roda `winget install OpenJS.NodeJS.LTS` (no Linux, indica o gerenciador da distribuição).
 
 ### Instaladores
 

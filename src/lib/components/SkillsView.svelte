@@ -1,0 +1,715 @@
+﻿<script lang="ts">
+  import {
+    ArrowDownToLine,
+    BookOpen,
+    Download,
+    Eye,
+    FolderOpen,
+    Globe,
+    Plus,
+    RefreshCw,
+    Search,
+    Trash2,
+  } from '@lucide/svelte';
+  import { modals } from '$lib/modals.svelte';
+  import { pickPath, revealPath } from '$lib/native';
+  import { skills } from '$lib/skills.svelte';
+  import type { RemoteSkill } from '$lib/types';
+  import { store } from '$lib/workspace.svelte';
+  import Button from './ui/Button.svelte';
+  import Dialog from './ui/Dialog.svelte';
+
+  let tab = $state<'installed' | 'discover'>('installed');
+  let filter = $state('');
+  let addOpen = $state(false);
+  let previewOpen = $state(false);
+  let previewTitle = $state('');
+  let previewText = $state('');
+
+  const installs = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
+
+  const allRemote = $derived(skills.results.length ? skills.results : skills.trending);
+
+  const filteredRemote = $derived.by(() => {
+    const needle = filter.trim().toLowerCase();
+    if (!needle) return allRemote;
+    return allRemote.filter(
+      (skill) =>
+        skill.name.toLowerCase().includes(needle) || skill.source.toLowerCase().includes(needle),
+    );
+  });
+
+  const trending = $derived(skills.trending.slice(0, 6));
+
+  $effect(() => {
+    if (tab === 'discover') void skills.loadTrending();
+  });
+
+  $effect(() => {
+    if (!skills.root) void skills.refreshRoot();
+    if (!skills.loaded) void skills.refreshInstalled();
+    if (!skills.node) void skills.refreshNode();
+  });
+
+  async function addSkill(kind: 'md' | 'folder' | 'zip') {
+    addOpen = false;
+    const path = await pickPath(
+      kind === 'folder'
+        ? { directory: true, title: 'Escolher a pasta da skill' }
+        : {
+            title: kind === 'zip' ? 'Escolher o .zip da skill' : 'Escolher o SKILL.md',
+            extensions: [kind],
+          },
+    );
+    if (!path) return;
+    const names = kind === 'zip' ? [await skills.importZip(path)] : await skills.importPath(path);
+    const created = names.filter(Boolean);
+    if (created.length) {
+      store.notify(created.length === 1 ? 'Skill adicionada.' : `${created.length} skills adicionadas.`);
+      tab = 'installed';
+    }
+  }
+
+  async function openLocal(name: string) {
+    previewTitle = name;
+    previewText = await skills.read(name);
+    previewOpen = true;
+  }
+
+  async function openRemote(skill: RemoteSkill) {
+    previewTitle = skill.name;
+    previewText = await skills.preview(skill);
+    if (previewText) previewOpen = true;
+  }
+
+  function removeSkill(name: string) {
+    modals.ask({
+      title: 'Remover skill?',
+      message: `"${name}" sai de ~/.agents/skills. A pasta Ã© apagada do disco.`,
+      confirmLabel: 'Remover skill',
+      action: () => void skills.remove(name),
+    });
+  }
+
+  function askInstallNode() {
+    modals.ask({
+      title: 'Instalar o Node.js?',
+      message:
+        'O Node.js nÃ£o foi encontrado. Ele Ã© necessÃ¡rio para instalar skills do Ã­ndice. O app vai rodar "winget install OpenJS.NodeJS.LTS".',
+      confirmLabel: 'Instalar Node.js',
+      action: () => void skills.installNode(),
+    });
+  }
+</script>
+
+<div class="view">
+  <header class="view-head">
+    <div class="titles">
+      <span class="kind">Skills do .agents</span>
+      <h2>Skills</h2>
+      <p class="path" title={skills.root}>
+        {skills.installed.length} instaladas em {skills.root || '~/.agents/skills'}
+      </p>
+    </div>
+    <div class="actions">
+      <Button size="sm" variant="outline" onclick={() => void revealPath(skills.root)}>
+        <FolderOpen size={13} strokeWidth={1.8} /> Abrir pasta
+      </Button>
+      <Button size="sm" variant="outline" onclick={() => void skills.refreshInstalled()}>
+        <RefreshCw size={13} strokeWidth={1.8} /> Atualizar
+      </Button>
+      <div class="add-anchor">
+        <Button size="sm" variant="primary" onclick={() => (addOpen = !addOpen)}>
+          <Plus size={13} strokeWidth={2} /> Adicionar skill
+        </Button>
+        {#if addOpen}
+          <div class="add-menu" role="menu">
+            <button type="button" role="menuitem" onclick={() => void addSkill('md')}>
+              <BookOpen size={13} strokeWidth={1.8} /> Arquivo .md
+            </button>
+            <button type="button" role="menuitem" onclick={() => void addSkill('folder')}>
+              <FolderOpen size={13} strokeWidth={1.8} /> Pasta com SKILL.md
+            </button>
+            <button type="button" role="menuitem" onclick={() => void addSkill('zip')}>
+              <ArrowDownToLine size={13} strokeWidth={1.8} /> Arquivo .zip
+            </button>
+          </div>
+        {/if}
+      </div>
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Skills">
+    <button
+      type="button"
+      role="tab"
+      aria-selected={tab === 'installed'}
+      data-active={tab === 'installed'}
+      onclick={() => (tab = 'installed')}
+    >
+      Instaladas ({skills.installed.length})
+    </button>
+    <button
+      type="button"
+      role="tab"
+      aria-selected={tab === 'discover'}
+      data-active={tab === 'discover'}
+      onclick={() => (tab = 'discover')}
+    >
+      <Globe size={12} strokeWidth={1.8} /> Descobrir
+    </button>
+  </div>
+
+  <div class="body">
+    {#if tab === 'installed'}
+      {#if skills.loadingInstalled && !skills.installed.length}
+        <p class="hint">Lendo ~/.agents/skillsâ€¦</p>
+      {:else if !skills.installed.length}
+        <div class="empty">
+          <p>Nenhuma skill instalada ainda.</p>
+          <p class="hint">Use "Adicionar skill" ou instale uma pelo Ã­ndice em Descobrir.</p>
+        </div>
+      {:else}
+        <ul class="skill-list">
+          {#each skills.installed as skill (skill.name)}
+            <li class="skill">
+              <div class="skill-text">
+                <div class="skill-title">
+                  {skill.title}
+                  {#if skill.source}<span class="source">{skill.source}</span>{/if}
+                </div>
+                {#if skill.description}<p>{skill.description}</p>{/if}
+                <span class="meta">
+                  {skill.files} {skill.files === 1 ? 'arquivo' : 'arquivos'}
+                  {#if skill.updatedAt}Â· atualizada em {new Date(skill.updatedAt).toLocaleDateString('pt-BR')}{/if}
+                </span>
+              </div>
+              <div class="skill-actions">
+                <button type="button" class="icon-btn" title="Ver SKILL.md" onclick={() => void openLocal(skill.name)}>
+                  <Eye size={13} strokeWidth={1.8} />
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  title="Abrir a pasta da skill"
+                  onclick={() => void revealPath(`${skills.root}\\${skill.name}`)}
+                >
+                  <FolderOpen size={13} strokeWidth={1.8} />
+                </button>
+                <button type="button" class="icon-btn" title="Remover" onclick={() => removeSkill(skill.name)}>
+                  <Trash2 size={13} strokeWidth={1.8} />
+                </button>
+              </div>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    {:else}
+      <div class="discover">
+        {#if skills.node && !skills.hasNode}
+          <div class="node-card">
+            <div>
+              <strong>O Node.js nÃ£o estÃ¡ instalado.</strong>
+              <p class="hint">Ele Ã© necessÃ¡rio para instalar skills do Ã­ndice (o CLI roda pelo npx).</p>
+            </div>
+            <Button size="sm" variant="primary" onclick={askInstallNode}>Instalar o Node.js</Button>
+          </div>
+        {:else if skills.node}
+          <p class="hint node-ok">Node.js {skills.node.version} encontrado.</p>
+        {/if}
+
+        <div class="search-row">
+          <Search size={13} strokeWidth={1.8} />
+          <input
+            class="field"
+            type="search"
+            placeholder="Pesquisar skill no Ã­ndice (ex.: react, design)"
+            aria-label="Pesquisar skill"
+            bind:value={skills.query}
+            onkeydown={(event) => {
+              if (event.key === 'Enter') void skills.search(skills.query);
+            }}
+          />
+          <Button size="sm" variant="outline" onclick={() => void skills.search(skills.query)}>
+            Pesquisar
+          </Button>
+        </div>
+
+        {#if skills.error}
+          <p class="error">{skills.error}</p>
+        {/if}
+        {#if skills.busy}
+          <p class="hint">{skills.busy}</p>
+        {/if}
+
+        {#if trending.length && !skills.results.length}
+          <section class="section">
+            <h3>Em alta</h3>
+            <ul class="remote-list remote-list--trending">
+              {#each trending as skill (skill.id)}
+                <li class="remote">
+                  <div class="remote-text">
+                    <span class="remote-name">{skill.name}</span>
+                    <span class="remote-source">{skill.source}</span>
+                  </div>
+                  <span class="installs">{installs.format(skill.installs)}</span>
+                  <div class="remote-actions">
+                    <button type="button" class="icon-btn" title="Ver o prompt" onclick={() => void openRemote(skill)}>
+                      <Eye size={13} strokeWidth={1.8} />
+                    </button>
+                    <button
+                      type="button"
+                      class="icon-btn"
+                      title="Instalar"
+                      disabled={!skills.hasNode || Boolean(skills.busy)}
+                      onclick={() => void skills.install(skill)}
+                    >
+                      <Download size={13} strokeWidth={1.8} />
+                    </button>
+                  </div>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+
+        <section class="section">
+          <div class="section-head">
+            <h3>{skills.results.length ? `Resultados para "${skills.query}"` : 'Todas as skills'}</h3>
+            <input
+              class="field field--filter"
+              type="search"
+              placeholder="Filtrar a lista"
+              aria-label="Filtrar a lista de skills"
+              bind:value={filter}
+            />
+          </div>
+          {#if skills.loadingRemote && !allRemote.length}
+            <p class="hint">Consultando o Ã­ndice do skills.shâ€¦</p>
+          {:else if !filteredRemote.length}
+            <p class="hint">{allRemote.length ? 'Nada com esse filtro.' : 'Nenhuma skill carregada ainda.'}</p>
+          {:else}
+            <ul class="remote-list">
+              {#each filteredRemote as skill (skill.id)}
+                <li class="remote">
+                  <div class="remote-text">
+                    <span class="remote-name">{skill.name}</span>
+                    <span class="remote-source">{skill.source}</span>
+                  </div>
+                  <span class="installs">{installs.format(skill.installs)}</span>
+                  <div class="remote-actions">
+                    <button type="button" class="icon-btn" title="Ver o prompt" onclick={() => void openRemote(skill)}>
+                      <Eye size={13} strokeWidth={1.8} />
+                    </button>
+                    <button
+                      type="button"
+                      class="icon-btn"
+                      title={skills.hasNode ? 'Instalar' : 'Precisa do Node.js'}
+                      disabled={!skills.hasNode || Boolean(skills.busy)}
+                      onclick={() => void skills.install(skill)}
+                    >
+                      <Download size={13} strokeWidth={1.8} />
+                    </button>
+                  </div>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </section>
+      </div>
+    {/if}
+  </div>
+</div>
+
+<Dialog bind:open={previewOpen} title={previewTitle} description="ConteÃºdo do SKILL.md">
+  <pre class="preview">{previewText}</pre>
+</Dialog>
+
+<style>
+  .view {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    background: var(--surface);
+  }
+
+  .view-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 24px 14px;
+    border-bottom: 1px solid var(--border);
+    flex: none;
+    flex-wrap: wrap;
+  }
+
+  .kind {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+
+  .view-head h2 {
+    margin: 2px 0 0;
+    font-family: var(--font-serif);
+    font-size: 20px;
+    font-weight: 500;
+  }
+
+  .path {
+    margin: 2px 0 0;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--muted-foreground);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 52ch;
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+  }
+
+  .add-anchor {
+    position: relative;
+    display: flex;
+  }
+
+  .add-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    width: 200px;
+    padding: 5px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    box-shadow: var(--shadow-panel);
+    z-index: 45;
+  }
+
+  .add-menu button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 8px;
+    border-radius: 5px;
+    font-size: 12.5px;
+    text-align: left;
+    color: var(--foreground);
+  }
+
+  .add-menu button:hover {
+    background: var(--muted);
+  }
+
+  .tabs {
+    display: flex;
+    gap: 2px;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--border);
+    flex: none;
+  }
+
+  .tabs button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 10px;
+    border-bottom: 2px solid transparent;
+    font-size: 12.5px;
+    color: var(--muted-foreground);
+  }
+
+  .tabs button[data-active='true'] {
+    color: var(--foreground);
+    border-bottom-color: var(--accent);
+  }
+
+  .body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 18px 24px 32px;
+    background: var(--background);
+  }
+
+  .hint {
+    margin: 0 0 8px;
+    font-size: 11.5px;
+    color: var(--muted-foreground);
+  }
+
+  .hint.node-ok {
+    color: var(--accent);
+  }
+
+  .error {
+    margin: 0 0 10px;
+    padding: 8px 10px;
+    border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--border));
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--danger) 8%, transparent);
+    font-size: 11.5px;
+    color: var(--danger);
+    white-space: pre-wrap;
+    max-height: 120px;
+    overflow-y: auto;
+  }
+
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 48px 0;
+    text-align: center;
+    color: var(--muted-foreground);
+    font-size: 12.5px;
+  }
+
+  .empty p {
+    margin: 0;
+  }
+
+  .skill-list,
+  .remote-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .skill {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+  }
+
+  .skill-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .skill-title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--foreground);
+  }
+
+  .source {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    font-weight: 400;
+    color: var(--muted-foreground);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .skill-text p {
+    margin: 3px 0 0;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .meta {
+    display: block;
+    margin-top: 4px;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: var(--muted-foreground);
+  }
+
+  .skill-actions,
+  .remote-actions {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    flex: none;
+  }
+
+  .icon-btn {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    color: var(--muted-foreground);
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .icon-btn:hover:not(:disabled) {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+
+  .icon-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .discover {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .node-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 14px;
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+    border-radius: 9px;
+    background: var(--accent-soft);
+  }
+
+  .node-card strong {
+    font-size: 12.5px;
+  }
+
+  .node-card .hint {
+    margin: 2px 0 0;
+  }
+
+  .search-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted-foreground);
+  }
+
+  .search-row .field {
+    flex: 1;
+  }
+
+  .section {
+    margin-top: 6px;
+  }
+
+  .section h3 {
+    margin: 10px 0 6px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .section-head h3 {
+    margin-bottom: 0;
+  }
+
+  .field--filter {
+    width: min(220px, 40vw);
+    height: 26px;
+    font-size: 11.5px;
+  }
+
+  .remote {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+  }
+
+  .remote:hover {
+    border-color: var(--border-strong);
+  }
+
+  .remote-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .remote-name {
+    font-size: 12.5px;
+    color: var(--foreground);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .remote-source {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: var(--muted-foreground);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .installs {
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted-foreground);
+  }
+
+  .remote-list--trending .remote {
+    border-color: color-mix(in srgb, var(--accent) 24%, var(--border));
+  }
+
+  .preview {
+    margin: 0;
+    max-height: 56vh;
+    overflow: auto;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--foreground);
+  }
+</style>

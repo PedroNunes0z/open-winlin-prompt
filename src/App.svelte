@@ -8,6 +8,7 @@
   import { modals } from '$lib/modals.svelte';
   import { openTextFile } from '$lib/native';
   import { secrets } from '$lib/secrets.svelte';
+  import { skills } from '$lib/skills.svelte';
   import { store } from '$lib/workspace.svelte';
   import { updates } from '$lib/updates.svelte';
   import CommandPalette from '$lib/components/CommandPalette.svelte';
@@ -62,6 +63,7 @@
     await secrets.init();
     /* Backups antigos guardavam a chave dentro do workspace: agora ela sai. */
     if (secrets.migrate(store.data.projects)) await store.saveNow();
+    void skills.init();
     void ai.refresh();
     void updates.check().then(() => {
       if (updates.available) store.notify(`Atualização ${updates.version} disponível. Use a seta no topo para instalar.`);

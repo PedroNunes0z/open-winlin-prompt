@@ -6,6 +6,7 @@
  */
 
 import { isTextFileName } from './utils';
+import type { LocalSkill, NodeStatus, RemoteSkill } from './types';
 
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 
@@ -166,6 +167,23 @@ export async function pickFolderPath(title = 'Escolher pasta de referência para
   if (!isTauri) return null;
   const { open } = await import('@tauri-apps/plugin-dialog');
   const selected = await open({ directory: true, multiple: false, title });
+  return typeof selected === 'string' ? selected : null;
+}
+
+/** Escolhe um arquivo (ou pasta) qualquer e devolve o caminho. */
+export async function pickPath(options: {
+  directory?: boolean;
+  title?: string;
+  extensions?: string[];
+}): Promise<string | null> {
+  if (!isTauri) return null;
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const selected = await open({
+    multiple: false,
+    directory: options.directory ?? false,
+    title: options.title,
+    filters: options.extensions ? [{ name: 'Arquivo', extensions: options.extensions }] : undefined,
+  });
   return typeof selected === 'string' ? selected : null;
 }
 
@@ -352,5 +370,65 @@ export async function aiGenerateStream(id: string, options: GenerateOptions): Pr
 export async function aiCancel(id: string): Promise<void> {
   if (!isTauri) return;
   await invoke('ai_cancel', { id });
+}
+
+/* ---------------- skills (.agents) ---------------- */
+
+export async function skillsRoot(): Promise<string> {
+  return invoke<string>('skills_root');
+}
+
+export async function listSkills(): Promise<LocalSkill[]> {
+  return invoke<LocalSkill[]>('list_skills');
+}
+
+export async function readSkill(name: string): Promise<string> {
+  return invoke<string>('read_skill', { name });
+}
+
+export async function deleteSkill(name: string): Promise<void> {
+  await invoke('delete_skill', { name });
+}
+
+/** Importa um `.md` ou uma pasta com SKILL.md e devolve os nomes criados. */
+export async function importSkill(path: string): Promise<string[]> {
+  return invoke<string[]>('import_skill', { path });
+}
+
+export interface SkillFile {
+  path: string;
+  /** Conteúdo em base64. */
+  data: string;
+}
+
+export async function writeSkillFiles(name: string, files: SkillFile[]): Promise<string> {
+  return invoke<string>('write_skill_files', { name, files });
+}
+
+export async function searchRemoteSkills(query: string): Promise<RemoteSkill[]> {
+  return invoke<RemoteSkill[]>('search_remote_skills', { query });
+}
+
+export async function popularRemoteSkills(): Promise<RemoteSkill[]> {
+  return invoke<RemoteSkill[]>('popular_remote_skills');
+}
+
+export async function nodeStatus(): Promise<NodeStatus> {
+  return invoke<NodeStatus>('node_status');
+}
+
+/** Instala o Node.js LTS pelo winget (Windows). */
+export async function installNode(): Promise<string> {
+  return invoke<string>('install_node');
+}
+
+/** `npx skills add <ref> -g -y` */
+export async function installSkill(reference: string): Promise<string> {
+  return invoke<string>('install_skill', { reference });
+}
+
+/** `npx skills use <ref>` */
+export async function previewSkill(reference: string): Promise<string> {
+  return invoke<string>('preview_skill', { reference });
 }
 
