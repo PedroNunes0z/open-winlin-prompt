@@ -1,6 +1,6 @@
 [package]
 name = "open-winlin-prompt"
-version = "2.4.1"
+version = "2.4.2"
 description = "Estúdio local de prompts em Markdown"
 authors = ["Pedro Nunes"]
 edition = "2021"

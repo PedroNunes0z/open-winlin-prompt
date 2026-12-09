@@ -1,4 +1,4 @@
-﻿<script lang="ts">
+<script lang="ts">
   import {
     ArrowDownToLine,
     BookOpen,
@@ -9,6 +9,7 @@
     Plus,
     RefreshCw,
     Search,
+    Sparkles,
     Trash2,
   } from '@lucide/svelte';
   import { modals } from '$lib/modals.svelte';
@@ -109,7 +110,7 @@
 <div class="view">
   <header class="view-head">
     <div class="titles">
-      <span class="kind">Skills do .agents</span>
+      <span class="kind">Biblioteca local</span>
       <h2>Skills</h2>
       <p class="path" title={skills.root}>
         {skills.installed.length} instaladas em {skills.root || '~/.agents/skills'}
@@ -151,7 +152,7 @@
       data-active={tab === 'installed'}
       onclick={() => (tab = 'installed')}
     >
-      Instaladas ({skills.installed.length})
+      <Sparkles size={12} strokeWidth={1.8} /> Instaladas ({skills.installed.length})
     </button>
     <button
       type="button"
@@ -170,8 +171,16 @@
         <p class="hint">Lendo ~/.agents/skills…</p>
       {:else if !skills.installed.length}
         <div class="empty">
-          <p>Nenhuma skill instalada ainda.</p>
-          <p class="hint">Use "Adicionar skill" ou instale uma pelo índice em Descobrir.</p>
+          <span class="empty-glyph" aria-hidden="true"><Sparkles size={18} strokeWidth={1.6} /></span>
+          <p class="empty-title">Nenhuma skill instalada</p>
+          <p class="hint">
+            Traga um arquivo .md, uma pasta com SKILL.md ou um .zip — ou comece pelo índice.
+          </p>
+          <div class="empty-cta">
+            <Button size="sm" variant="outline" onclick={() => (tab = 'discover')}>
+              <Globe size={13} strokeWidth={1.8} /> Ver o índice
+            </Button>
+          </div>
         </div>
       {:else}
         <ul class="skill-list">
@@ -200,7 +209,12 @@
                 >
                   <FolderOpen size={13} strokeWidth={1.8} />
                 </button>
-                <button type="button" class="icon-btn" title="Remover" onclick={() => removeSkill(skill.name)}>
+                <button
+                  type="button"
+                  class="icon-btn icon-btn--danger"
+                  title="Remover"
+                  onclick={() => removeSkill(skill.name)}
+                >
                   <Trash2 size={13} strokeWidth={1.8} />
                 </button>
               </div>
@@ -234,7 +248,7 @@
               if (event.key === 'Enter') void skills.search(skills.query);
             }}
           />
-          <Button size="sm" variant="outline" onclick={() => void skills.search(skills.query)}>
+          <Button size="md" variant="outline" onclick={() => void skills.search(skills.query)}>
             Pesquisar
           </Button>
         </div>
@@ -433,6 +447,7 @@
     gap: 6px;
     height: 34px;
     padding: 0 10px;
+    margin-bottom: -1px;
     border-bottom: 2px solid transparent;
     font-size: 12.5px;
     color: var(--muted-foreground);
@@ -478,8 +493,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
-    padding: 48px 0;
+    gap: 6px;
+    padding: 56px 24px 64px;
     text-align: center;
     color: var(--muted-foreground);
     font-size: 12.5px;
@@ -487,6 +502,32 @@
 
   .empty p {
     margin: 0;
+  }
+
+  .empty-glyph {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    margin-bottom: 4px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--muted-foreground);
+  }
+
+  .empty-title {
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--foreground);
+  }
+
+  .empty .hint {
+    max-width: 46ch;
+  }
+
+  .empty-cta {
+    margin-top: 6px;
   }
 
   .skill-list,
@@ -578,6 +619,11 @@
     color: var(--foreground);
   }
 
+  .icon-btn--danger:hover:not(:disabled) {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
   .icon-btn:disabled {
     opacity: 0.4;
     cursor: default;
@@ -586,7 +632,7 @@
   .discover {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 22px;
   }
 
   .node-card {
@@ -616,6 +662,11 @@
     color: var(--muted-foreground);
   }
 
+  .search-row > :global(svg) {
+    flex: none;
+    margin-right: -2px;
+  }
+
   .search-row .field {
     flex: 1;
     min-width: 180px;
@@ -637,20 +688,21 @@
 
   .section-head {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
   }
 
   .section-head h3 {
     margin: 0;
   }
 
+  /* O filtro é da lista, não do cabeçalho: fica encostado nela e menor que a busca. */
   .field--filter {
-    width: min(240px, 42vw);
-    height: 32px;
+    width: min(220px, 42vw);
+    height: 28px;
     font-size: 12px;
   }
 
@@ -706,7 +758,7 @@
     display: flex;
     gap: 8px;
     margin: 0;
-    padding: 0 0 4px;
+    padding: 0 0 6px;
     overflow-x: auto;
     scroll-snap-type: x proximity;
   }
@@ -717,7 +769,7 @@
     gap: 1px;
     flex: 0 0 208px;
     min-width: 0;
-    padding: 9px 10px;
+    padding: 10px 11px 9px;
     border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
     border-radius: 8px;
     background: var(--surface);
@@ -733,7 +785,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin-top: 7px;
+    margin-top: 10px;
   }
 
   .preview {

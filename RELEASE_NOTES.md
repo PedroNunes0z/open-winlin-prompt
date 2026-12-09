@@ -1,19 +1,19 @@
-**Correção na tela de Skills: acentos e espaçamento**
+**Polimento visual: configurações e tela de Skills**
 
-Versão de manutenção da tela de Skills.
+Versão de manutenção com ajustes de espaçamento e de destaque nas duas telas mais usadas.
 
-### Caracteres
+### Configurações
 
-- Textos com acento (`é`, `í`, `º`, `…`) apareciam corrompidos (`Ã©`, `Ã­`, `â€¦`) na tela de Skills. Foram corrigidos, e o restante do projeto foi conferido para o mesmo problema.
+- Os itens que estavam colados agora respiram como os demais: as fileiras de botões do Backup, o campo Modelo e a seção de Atualizações ficaram com o mesmo intervalo de 12px.
 
-### Descobrir
+### Skills
 
-- "Em alta" agora é uma faixa horizontal de cartas curtas, em vez de repetir a mesma lista que aparece logo abaixo em "Todas as skills".
-- Espaçamentos unificados entre as seções, campos com a mesma altura e melhor quebra de linha em janelas estreitas.
-
-### Prévia da skill
-
-- O `SKILL.md` abre renderizado como Markdown (títulos, listas, tabelas e blocos de código), no mesmo estilo da prévia de arquivos do app, em vez de texto bruto.
+- O estado vazio diz o que fazer: ícone, título, os três formatos aceitos e um botão para abrir o índice.
+- A aba ativa encosta na divisória em vez de deixar um degrau de 3px.
+- Em Descobrir, "Em alta" e "Todas as skills" ganharam mais espaço entre si; a contagem e os botões dos cartões deixaram de se encostar.
+- O filtro da lista ficou menor e preso ao título, do tamanho de um filtro e não de uma busca.
+- O ícone Remover agora fica vermelho ao passar o mouse, como nos diálogos do app.
+- Os rótulos "Skills do .agents" e "Instaladas" passaram a "Biblioteca local" e "Instaladas", com o ícone da própria skill.
 
 ### Instaladores
 

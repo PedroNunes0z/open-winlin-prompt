@@ -309,6 +309,12 @@
     font-weight: 400;
   }
 
+  /* Campo solto na seção (Modelo): sem isto encosta no item seguinte. */
+  .block > .field {
+    display: block;
+    margin-bottom: 12px;
+  }
+
   .swatches {
     display: flex;
     gap: 7px;
@@ -395,6 +401,7 @@
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
+    margin-bottom: 12px;
   }
 
   .refresh-icon {
