@@ -1,24 +1,10 @@
-**Atalhos de edição, busca com destaque e descoberta mais viva**
+**Correção da divisão do sumário**
 
-Esta versão soma os atalhos que faltavam no editor, arruma o destaque da busca e dá sinal de vida à aba Descobrir enquanto o índice carrega.
+Versão de manutenção com um único ajuste visual na prévia Markdown.
 
-### Atalhos do editor
+### Prévia
 
-- **Alt+Shift+F** formata o documento inteiro conforme a linguagem: Markdown (títulos, listas, citações e linhas em branco, sem tocar nas cercas de código), JSON, XML e YAML. Com a sintaxe inválida, nada é alterado.
-- **Alt+Shift+↑/↓** duplica a linha atual — ou as linhas selecionadas — para cima ou para baixo, com o cursor acompanhando a cópia.
-- **Alt+↑/↓** troca a linha atual (ou o bloco selecionado) com a de cima ou a de baixo.
-- As operações entram no desfazer do editor (`Ctrl+Z`).
-
-### Busca e autocompletar
-
-- **Ctrl+F** agora abre o painel já com a linha de substituição: **Substituir** troca a ocorrência atual e **Tudo** substitui todas (`Ctrl+H` continua focando direto no campo de substituição).
-- A ocorrência atual aparece em amarelo forte e as demais em amarelo claro, mesmo com o foco no campo de busca — o destaque não depende mais da seleção do texto.
-- Com uma sugestão aberta (palavras frequentes ou referências `@`), **↑** e **↓** navegam entre os itens e **Tab**/**Enter** aceita o selecionado.
-
-### Descobrir e prévias
-
-- A aba **Descobrir** ganhou animação de carregamento: spinner na aba e no título, cartões-fantasma pulsando enquanto o índice do skills.sh responde e aviso ao atualizar a lista.
-- A divisão entre o sumário e o conteúdo renderizado na prévia Markdown ficou com traço mais forte e fundo sólido, separando os dois lados com clareza nos temas claro e escuro.
+- A borda do lado direito do sumário estava com um traço mais forte que o das outras divisões da janela, destacando a coluna como uma moldura fora do padrão. Ela voltou à mesma linha fina usada nos cabeçalhos, na calha do editor e na divisória entre editor e prévia; o fundo do sumário continua sólido, separando os dois lados sem a linha marcada.
 
 ### Instaladores
 

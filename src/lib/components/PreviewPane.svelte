@@ -579,9 +579,11 @@
     width: 160px;
     overflow-y: auto;
     padding: 18px 6px 32px 10px;
-    /* Traço mais forte que o das demais bordas: é ele que separa o sumário
-       do conteúdo renderizado dos dois lados. */
-    border-right: 1px solid var(--border-strong);
+    /* A mesma hairline das outras divisões do app (cabeçalhos, calha do
+       editor, divisória editor/prévia): um traço mais forte aqui destacava
+       a coluna como uma moldura fora do padrão. O fundo sólido do sumário
+       já separa os dois lados. */
+    border-right: 1px solid var(--border);
     background: var(--surface-2);
   }
 
