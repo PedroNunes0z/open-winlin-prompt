@@ -13,8 +13,10 @@
   import { ai } from '$lib/ai-state.svelte';
   import { editor } from '$lib/editor.svelte';
   import {
+    FORMATABLE_KINDS,
     fileKind,
     fileKindInfo,
+    formatDocumentText,
     offsetAt,
     stripFileExtension,
     validateFile,
@@ -37,6 +39,12 @@
   let mentionPos = $state({ x: 20, y: 0, above: true });
   let wordPos = $state({ x: 20, y: 0, above: true });
   let wordHidden = $state(false);
+  let wordIndex = $state(0);
+  let mentionIndex = $state(0);
+  let wordListEl = $state<HTMLDivElement | null>(null);
+  let mentionListEl = $state<HTMLDivElement | null>(null);
+  let scrollLeft = $state(0);
+  let editorWidth = $state(0);
   let caret = $state(0);
   let suggestion = $state<{ text: string } | null>(null);
   let suggesting = $state(false);
@@ -99,6 +107,29 @@
   });
   const matchCount = $derived(matches.length);
   const currentMatch = $derived(matchCount ? Math.min(findIndex, matchCount - 1) : 0);
+  /*
+   * Trechos para a camada de destaque atrás do textarea: as demais
+   * ocorrências ganham um amarelo claro e a atual, um amarelo forte. A
+   * seleção do próprio textarea perde a cor quando o foco vai para o campo
+   * de busca, então o destaque não pode depender só dela.
+   */
+  const findSegments = $derived.by(() => {
+    if (!findOpen || !findQuery || !matches.length) return [] as { text: string; match: boolean; current: boolean; key: number }[];
+    const segments: { text: string; match: boolean; current: boolean; key: number }[] = [];
+    let cursor = 0;
+    matches.forEach((offset, index) => {
+      if (offset > cursor) segments.push({ text: text.slice(cursor, offset), match: false, current: false, key: segments.length });
+      segments.push({
+        text: text.slice(offset, offset + findQuery.length),
+        match: true,
+        current: index === currentMatch,
+        key: segments.length,
+      });
+      cursor = offset + findQuery.length;
+    });
+    if (cursor < text.length) segments.push({ text: text.slice(cursor), match: false, current: false, key: segments.length });
+    return segments;
+  });
   const issueByLine = $derived.by(() => {
     const lookup = new Map<number, ValidationIssue>();
     for (const issue of validation.issues) {
@@ -162,6 +193,9 @@
     return unique.filter((item) => item.name.toLowerCase().includes(query)).slice(0, 7);
   });
 
+  const activeWordIndex = $derived(wordCandidates.length ? Math.min(Math.max(wordIndex, 0), wordCandidates.length - 1) : 0);
+  const activeMentionIndex = $derived(mentions.length ? Math.min(Math.max(mentionIndex, 0), mentions.length - 1) : 0);
+
   $effect(() => {
     const active = prompt;
     if (active && active.id !== currentId) {
@@ -178,6 +212,8 @@
       selectionAnchor = null;
       caret = 0;
       wordHidden = false;
+      wordIndex = 0;
+      mentionIndex = 0;
       void tick().then(() => {
         if (!element) return;
         element.scrollTop = 0;
@@ -312,6 +348,7 @@
 
   function syncScroll(event: Event) {
     scrollTop = (event.currentTarget as HTMLTextAreaElement).scrollTop;
+    scrollLeft = (event.currentTarget as HTMLTextAreaElement).scrollLeft;
     /* A barra de revisão acompanha o texto quando a vista rola. */
     if (selectionAnchor) measureSelectionAnchor();
   }
@@ -358,7 +395,8 @@
     syncSelection();
   }
 
-  function openFind(withReplace: boolean) {
+  /* Ctrl+F e Ctrl+H abrem o painel já com a linha de substituição. */
+  function openFind(withReplace: boolean, focusReplace = withReplace) {
     if (!prompt || store.view !== 'editor') return;
     const selected = selection.text;
     if (!findOpen && selected && !selected.includes('\n')) findQuery = selected;
@@ -372,7 +410,7 @@
       selectMatch(findIndex);
       findInput?.focus();
       findInput?.select();
-      if (withReplace) replaceInput?.focus();
+      if (focusReplace) replaceInput?.focus();
     });
   }
 
@@ -420,6 +458,64 @@
     findIndex = 0;
     void tick().then(() => findInput?.focus());
     store.notify(`${count} ${count === 1 ? 'ocorrência substituída' : 'ocorrências substituídas'}.`);
+  }
+
+  /** Alt+Shift+F: formata o documento inteiro conforme a linguagem do arquivo. */
+  async function formatCurrentDocument() {
+    if (!prompt) return;
+    if (!FORMATABLE_KINDS.includes(kind)) {
+      store.notify('Formatar vale para Markdown, JSON, XML e YAML.', 'error');
+      return;
+    }
+    if (!text.trim()) {
+      store.notify('Nada para formatar.', 'error');
+      return;
+    }
+    if (info.structured && !validation.ok) {
+      store.notify('Corrija a sintaxe antes de formatar.', 'error');
+      return;
+    }
+    try {
+      const next = await formatDocumentText(kind, text);
+      if (next === text) {
+        store.notify('O documento já está formatado.');
+        return;
+      }
+      const caretPos = Math.min(editor.caret(), next.length);
+      editor.setValueQuiet(next);
+      editor.select(caretPos, caretPos);
+      text = next;
+      syncSelection();
+      scheduleMeasure();
+      store.notify('Documento formatado.');
+    } catch (error) {
+      store.notify(
+        `Não foi possível formatar: ${error instanceof Error ? error.message : String(error)}`,
+        'error',
+      );
+    }
+  }
+
+  /** Mantém a linha selecionada do popup visível, rolando só o popup. */
+  function scrollSelectedIntoView(container: HTMLElement | null) {
+    const row = container?.querySelector<HTMLElement>('[data-selected="true"]');
+    if (!container || !row) return;
+    const top = row.offsetTop;
+    const bottom = top + row.offsetHeight;
+    if (top < container.scrollTop) container.scrollTop = top;
+    else if (bottom > container.scrollTop + container.clientHeight) {
+      container.scrollTop = bottom - container.clientHeight;
+    }
+  }
+
+  function moveAutocompleteSelection(which: 'word' | 'mention', delta: 1 | -1) {
+    if (which === 'word' && wordCandidates.length) {
+      wordIndex = (activeWordIndex + delta + wordCandidates.length) % wordCandidates.length;
+      void tick().then(() => scrollSelectedIntoView(wordListEl));
+    } else if (which === 'mention' && mentions.length) {
+      mentionIndex = (activeMentionIndex + delta + mentions.length) % mentions.length;
+      void tick().then(() => scrollSelectedIntoView(mentionListEl));
+    }
   }
 
   function openGoto() {
@@ -492,7 +588,7 @@
     const key = event.key.toLowerCase();
     if (key === 'f') {
       event.preventDefault();
-      openFind(false);
+      openFind(true, false);
     } else if (key === 'h') {
       event.preventDefault();
       openFind(true);
@@ -670,6 +766,7 @@
     }
     const at = before.lastIndexOf('@');
     mention = { query: match[1], start: at };
+    mentionIndex = 0;
     placeMention(caret);
   }
 
@@ -855,6 +952,20 @@
       gotoOpen = false;
       return;
     }
+    /* Alt+Shift+F formata; Alt+Shift+Seta duplica; Alt+Seta troca a linha. */
+    if (event.altKey && !event.ctrlKey && !event.metaKey && event.shiftKey && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      void formatCurrentDocument();
+      return;
+    }
+    if (event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      event.preventDefault();
+      const direction = event.key === 'ArrowDown' ? 1 : -1;
+      if (event.shiftKey) editor.duplicateLines(direction);
+      else editor.moveLines(direction);
+      afterHistory(event.currentTarget as HTMLTextAreaElement | null);
+      return;
+    }
     const mod = event.ctrlKey || event.metaKey;
     if (mod && !event.altKey && event.key.toLowerCase() === 'z') {
       event.preventDefault();
@@ -869,9 +980,19 @@
       afterHistory(event.target as HTMLTextAreaElement | null);
       return;
     }
+    if (mention && mentions.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault();
+      moveAutocompleteSelection('mention', event.key === 'ArrowDown' ? 1 : -1);
+      return;
+    }
+    if (!mention && wordCandidates.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault();
+      moveAutocompleteSelection('word', event.key === 'ArrowDown' ? 1 : -1);
+      return;
+    }
     if (event.key === 'Tab' && wordCandidates.length && !mention) {
       event.preventDefault();
-      acceptWord(wordCandidates[0]);
+      acceptWord(wordCandidates[activeWordIndex]);
       return;
     }
     if (event.key === 'Tab' && suggestion) {
@@ -896,7 +1017,7 @@
     }
     if (mention && (event.key === 'Enter' || event.key === 'Tab') && mentions.length) {
       event.preventDefault();
-      insertMention(mentions[0].insert);
+      insertMention(mentions[activeMentionIndex].insert);
       return;
     }
     if ((event.ctrlKey || event.metaKey) && event.key === ' ') {
@@ -1091,9 +1212,25 @@
         </div>
       </div>
 
+      {#if findSegments.length}
+        <div class="highlight-layer" style:left="{gutterWidth}px" aria-hidden="true">
+          <div
+            class="highlight-inner"
+            style="width: {editorWidth}px; transform: translate(-{scrollLeft}px, -{scrollTop}px);"
+          >
+            {#each findSegments as segment (segment.key)}
+              {#if segment.match}
+                <mark class:hl-current={segment.current}>{segment.text}</mark>
+              {:else}<span>{segment.text}</span>{/if}
+            {/each}
+          </div>
+        </div>
+      {/if}
+
       <textarea
         bind:this={element}
         bind:value={text}
+        bind:clientWidth={editorWidth}
         class="editor"
         spellcheck="false"
         autocapitalize="off"
@@ -1109,6 +1246,9 @@
             text: el.value.slice(el.selectionStart, el.selectionEnd),
           };
           wordHidden = false;
+          wordIndex = 0;
+          mentionIndex = 0;
+          scrollLeft = el.scrollLeft;
           editor.record(el.value, el.selectionStart, el.selectionEnd);
           store.setContent(el.value);
           updateMentions(el.value, el.selectionStart);
@@ -1132,6 +1272,7 @@
 
       {#if mention && mentions.length}
         <div
+          bind:this={mentionListEl}
           class="mention"
           role="listbox"
           aria-label="Referências"
@@ -1140,23 +1281,28 @@
           style:top="{mentionPos.y}px"
         >
           <p class="mention-label">Referenciar</p>
-          {#each mentions as item (item.insert)}
+          {#each mentions as item, index (item.insert)}
             <button
               type="button"
               class="mention-row"
+              class:selected={index === activeMentionIndex}
               role="option"
-              aria-selected="false"
+              aria-selected={index === activeMentionIndex}
+              data-selected={index === activeMentionIndex}
+              onmouseenter={() => (mentionIndex = index)}
               onclick={() => insertMention(item.insert)}
             >
               <span class="mention-kind">{item.kind === 'attachment' ? 'anexo' : 'arquivo'}</span>
               <span class="mention-name">{item.name}</span>
             </button>
           {/each}
+          <p class="word-suggest-hint"><kbd>↑</kbd><kbd>↓</kbd> navegar · <kbd>Enter</kbd> inserir</p>
         </div>
       {/if}
 
       {#if wordCandidates.length}
         <div
+          bind:this={wordListEl}
           class="mention word-suggest"
           role="listbox"
           aria-label="Palavras frequentes"
@@ -1165,12 +1311,15 @@
           style:top="{wordPos.y}px"
         >
           <p class="mention-label">Palavras frequentes</p>
-          {#each wordCandidates as entry (entry.word)}
+          {#each wordCandidates as entry, index (entry.word)}
             <button
               type="button"
               class="mention-row word-suggest-row"
+              class:selected={index === activeWordIndex}
               role="option"
-              aria-selected="false"
+              aria-selected={index === activeWordIndex}
+              data-selected={index === activeWordIndex}
+              onmouseenter={() => (wordIndex = index)}
               onmousedown={(event) => event.preventDefault()}
               onclick={() => acceptWord(entry)}
             >
@@ -1178,7 +1327,7 @@
               <span class="word-count">{entry.count}×</span>
             </button>
           {/each}
-          <p class="word-suggest-hint"><kbd>Tab</kbd> completar · <kbd>Esc</kbd> fechar</p>
+          <p class="word-suggest-hint"><kbd>↑</kbd><kbd>↓</kbd> navegar · <kbd>Tab</kbd> completar · <kbd>Esc</kbd> fechar</p>
         </div>
       {/if}
 
@@ -1434,6 +1583,8 @@
   }
 
   .editor {
+    position: relative;
+    z-index: 1;
     flex: 1;
     width: 100%;
     height: 100%;
@@ -1444,7 +1595,8 @@
     border: 0;
     outline: none;
     padding: 22px 26px 40px;
-    background: var(--surface);
+    /* Transparente: o fundo amarelo das ocorrências vem da camada atrás. */
+    background: transparent;
     color: var(--foreground);
     font-family: var(--font-mono);
     font-size: 13px;
@@ -1456,6 +1608,45 @@
 
   .editor::placeholder {
     color: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+  }
+
+  /*
+   * Espelho do texto só para pintar as ocorrências da busca: mesma fonte,
+   * mesmo padding e mesma largura útil (clientWidth) do textarea, rolando
+   * junto. O texto dele é transparente; só o fundo dos marks aparece.
+   */
+  .highlight-layer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    overflow: hidden;
+    background: var(--surface);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .highlight-inner {
+    box-sizing: border-box;
+    padding: 22px 26px 40px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.72;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    tab-size: 2;
+    color: transparent;
+  }
+
+  .highlight-inner mark {
+    color: transparent;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--marker) 48%, transparent);
+  }
+
+  .highlight-inner mark.hl-current {
+    background: color-mix(in srgb, var(--marker) 82%, #ffb400);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--marker) 55%, #7a5200);
   }
 
   .find-panel,
@@ -1633,8 +1824,13 @@
     text-align: left;
   }
 
-  .mention-row:hover {
+  .mention-row:hover,
+  .mention-row.selected {
     background: var(--accent-soft);
+  }
+
+  .mention-row.selected {
+    box-shadow: inset 2px 0 0 var(--accent);
   }
 
   .mention-kind {

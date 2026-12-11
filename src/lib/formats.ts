@@ -427,3 +427,124 @@ export async function formatXmlText(text: string): Promise<string> {
     whiteSpaceAtEndOfSelfclosingTag: false,
   });
 }
+
+/**
+ * Formata Markdown sem tocar no conteúdo das cercas de código: normaliza a
+ * volta ao fim das linhas, os espaços após `#`, listas e citações, põe uma
+ * linha em branco ao redor de títulos e cercas e colapsa brancos repetidos.
+ */
+export function formatMarkdownText(text: string): string {
+  type Item = { text: string; type: 'plain' | 'heading' | 'thematic' | 'fence-open' | 'fence-close' | 'fence-body' };
+  const rawLines = text.replace(/\r\n?/g, '\n').split('\n');
+  const items: Item[] = [];
+  let inFence = false;
+  let fenceChar = '';
+
+  for (const raw of rawLines) {
+    const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(raw);
+    if (!inFence && fenceMatch) {
+      inFence = true;
+      fenceChar = fenceMatch[1][0];
+      items.push({ text: raw.replace(/[ \t]+$/, ''), type: 'fence-open' });
+      continue;
+    }
+    if (inFence) {
+      if (fenceMatch && fenceMatch[1][0] === fenceChar) {
+        inFence = false;
+        items.push({ text: raw.replace(/[ \t]+$/, ''), type: 'fence-close' });
+      } else {
+        items.push({ text: raw, type: 'fence-body' });
+      }
+      continue;
+    }
+
+    const line = raw.replace(/[ \t]+$/, '');
+    let next = line;
+    let type: Item['type'] = 'plain';
+    const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/.exec(line);
+    /* `#etiqueta` sem espaço é parágrafo na especificação, não título. */
+    if (heading && (/^ {0,3}#{1,6}[ \t]*$/.test(line) || /^ {0,3}#{1,6}[ \t]+/.test(line))) {
+      const rest = (heading[2] ?? '').trim();
+      next = heading[1] + (rest ? ` ${rest}` : '');
+      type = 'heading';
+    } else if (/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line)) {
+      next = '---';
+      type = 'thematic';
+    } else {
+      const bullet = /^(\s*)([-*+])[ \t]+(.*)$/.exec(line);
+      const ordered = bullet ? null : /^(\s*)(\d{1,9})([.)])[ \t]+(.*)$/.exec(line);
+      if (bullet) {
+        const rest = bullet[3].replace(/^\[( |x|X)\](?:[ \t]+(.*))?$/, (_all, mark: string, tail?: string) =>
+          tail ? `[${mark}] ${tail}` : `[${mark}]`,
+        );
+        next = `${bullet[1]}${bullet[2]} ${rest}`;
+      } else if (ordered) {
+        next = `${ordered[1]}${ordered[2]}${ordered[3]} ${ordered[4]}`;
+      } else if (/^\s*(?:>[ \t]?)+/.test(line)) {
+        const quote = /^(\s*)((?:>[ \t]?)+)(.*)$/.exec(line);
+        if (quote) {
+          const count = (quote[2].match(/>/g) ?? []).length;
+          const rest = quote[3].trimStart();
+          next = `${quote[1]}${'> '.repeat(count)}${rest}`.replace(/[ \t]+$/, '');
+        }
+      }
+    }
+    items.push({ text: next, type });
+  }
+
+  const out: string[] = [];
+  let prev: Item | null = null;
+  for (const item of items) {
+    const blank = item.text.trim() === '';
+    if (item.type === 'fence-body') {
+      /* Dentro da cerca nada muda, nem as linhas em branco repetidas. */
+      out.push(item.text);
+      prev = item;
+      continue;
+    }
+    if (!out.length) {
+      if (!blank) {
+        out.push(item.text);
+        prev = item;
+      }
+      continue;
+    }
+    if (blank) {
+      if (prev && prev.text.trim() !== '' && prev.type !== 'fence-body') out.push('');
+      prev = item;
+      continue;
+    }
+    const needsBlank =
+      prev !== null &&
+      prev.text.trim() !== '' &&
+      prev.type !== 'fence-body' &&
+      (item.type === 'heading' ||
+        item.type === 'fence-open' ||
+        prev.type === 'heading' ||
+        prev.type === 'fence-close');
+    if (needsBlank) out.push('');
+    out.push(item.text);
+    prev = item;
+  }
+  while (out.length && out[out.length - 1].trim() === '') out.pop();
+  return out.length ? `${out.join('\n')}\n` : '';
+}
+
+/** Tipos que o atalho de formatar sabe arrumar. */
+export const FORMATABLE_KINDS: FileKind[] = ['md', 'json', 'xml', 'yaml'];
+
+/** Formata o documento inteiro conforme a linguagem; os demais tipos voltam iguais. */
+export async function formatDocumentText(kind: FileKind, text: string): Promise<string> {
+  switch (kind) {
+    case 'md':
+      return formatMarkdownText(text);
+    case 'json':
+      return formatJsonText(text);
+    case 'yaml':
+      return formatYamlText(text);
+    case 'xml':
+      return formatXmlText(text);
+    default:
+      return text;
+  }
+}

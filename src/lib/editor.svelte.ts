@@ -557,6 +557,69 @@ class EditorController {
     this.#commit(next, start, start + text.length);
   }
 
+  /**
+   * Linhas inteiras tocadas pela seleção (ou a linha do cursor, sem seleção).
+   * Uma seleção que termina bem no começo de uma linha não inclui essa linha.
+   */
+  #lineBlock(value: string, start: number, end: number): { from: number; to: number } {
+    const from = value.lastIndexOf('\n', start - 1) + 1;
+    const probe = end > start && end > 0 && value[end - 1] === '\n' ? end - 1 : end;
+    const breakIndex = value.indexOf('\n', probe);
+    return { from, to: breakIndex === -1 ? value.length : breakIndex };
+  }
+
+  /**
+   * Duplica a linha atual — ou as linhas tocadas pela seleção — para cima
+   * (`-1`) ou para baixo (`1`). O cursor acompanha a cópia, na mesma coluna.
+   */
+  duplicateLines(direction: 1 | -1): void {
+    const element = this.element;
+    if (!element) return;
+    const current = element.value;
+    const { selectionStart: start, selectionEnd: end } = element;
+    const { from, to } = this.#lineBlock(current, start, end);
+    const block = current.slice(from, to);
+    if (direction === 1) {
+      const inserted = `\n${block}`;
+      const next = current.slice(0, to) + inserted + current.slice(to);
+      this.#commit(next, start + inserted.length, end + inserted.length);
+    } else {
+      const next = current.slice(0, from) + block + '\n' + current.slice(from);
+      this.#commit(next, start, end);
+    }
+  }
+
+  /**
+   * Troca a linha atual — ou o bloco selecionado — com a de cima (`-1`) ou a
+   * de baixo (`1`). Na primeira/última linha não há nada para trocar.
+   */
+  moveLines(direction: 1 | -1): void {
+    const element = this.element;
+    if (!element) return;
+    const current = element.value;
+    const { selectionStart: start, selectionEnd: end } = element;
+    const { from, to } = this.#lineBlock(current, start, end);
+    const block = current.slice(from, to);
+    if (direction === -1) {
+      if (from === 0) return;
+      const prevEnd = from - 1;
+      const prevStart = current.lastIndexOf('\n', prevEnd - 1) + 1;
+      const prev = current.slice(prevStart, prevEnd);
+      const shift = -(prev.length + 1);
+      const next = current.slice(0, prevStart) + block + '\n' + prev + current.slice(to);
+      this.#commit(next, start + shift, end + shift);
+    } else {
+      if (to >= current.length) return;
+      const nextStart = to + 1;
+      const breakIndex = current.indexOf('\n', nextStart);
+      const nextEnd = breakIndex === -1 ? current.length : breakIndex;
+      const neighbor = current.slice(nextStart, nextEnd);
+      const shift = neighbor.length + 1;
+      const next = current.slice(0, from) + neighbor + '\n' + block + current.slice(nextEnd);
+      this.#commit(next, start + shift, end + shift);
+    }
+  }
+
   /** Substitui o documento inteiro (usado pela revisão local). */
   setValue(next: string): void {
     const element = this.element;

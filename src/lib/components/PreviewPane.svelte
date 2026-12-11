@@ -579,8 +579,10 @@
     width: 160px;
     overflow-y: auto;
     padding: 18px 6px 32px 10px;
-    border-right: 1px solid var(--border);
-    background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+    /* Traço mais forte que o das demais bordas: é ele que separa o sumário
+       do conteúdo renderizado dos dois lados. */
+    border-right: 1px solid var(--border-strong);
+    background: var(--surface-2);
   }
 
   .outline-label {

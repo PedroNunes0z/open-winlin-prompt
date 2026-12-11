@@ -1,19 +1,24 @@
-**Polimento visual: configurações e tela de Skills**
+**Atalhos de edição, busca com destaque e descoberta mais viva**
 
-Versão de manutenção com ajustes de espaçamento e de destaque nas duas telas mais usadas.
+Esta versão soma os atalhos que faltavam no editor, arruma o destaque da busca e dá sinal de vida à aba Descobrir enquanto o índice carrega.
 
-### Configurações
+### Atalhos do editor
 
-- Os itens que estavam colados agora respiram como os demais: as fileiras de botões do Backup, o campo Modelo e a seção de Atualizações ficaram com o mesmo intervalo de 12px.
+- **Alt+Shift+F** formata o documento inteiro conforme a linguagem: Markdown (títulos, listas, citações e linhas em branco, sem tocar nas cercas de código), JSON, XML e YAML. Com a sintaxe inválida, nada é alterado.
+- **Alt+Shift+↑/↓** duplica a linha atual — ou as linhas selecionadas — para cima ou para baixo, com o cursor acompanhando a cópia.
+- **Alt+↑/↓** troca a linha atual (ou o bloco selecionado) com a de cima ou a de baixo.
+- As operações entram no desfazer do editor (`Ctrl+Z`).
 
-### Skills
+### Busca e autocompletar
 
-- O estado vazio diz o que fazer: ícone, título, os três formatos aceitos e um botão para abrir o índice.
-- A aba ativa encosta na divisória em vez de deixar um degrau de 3px.
-- Em Descobrir, "Em alta" e "Todas as skills" ganharam mais espaço entre si; a contagem e os botões dos cartões deixaram de se encostar.
-- O filtro da lista ficou menor e preso ao título, do tamanho de um filtro e não de uma busca.
-- O ícone Remover agora fica vermelho ao passar o mouse, como nos diálogos do app.
-- Os rótulos "Skills do .agents" e "Instaladas" passaram a "Biblioteca local" e "Instaladas", com o ícone da própria skill.
+- **Ctrl+F** agora abre o painel já com a linha de substituição: **Substituir** troca a ocorrência atual e **Tudo** substitui todas (`Ctrl+H` continua focando direto no campo de substituição).
+- A ocorrência atual aparece em amarelo forte e as demais em amarelo claro, mesmo com o foco no campo de busca — o destaque não depende mais da seleção do texto.
+- Com uma sugestão aberta (palavras frequentes ou referências `@`), **↑** e **↓** navegam entre os itens e **Tab**/**Enter** aceita o selecionado.
+
+### Descobrir e prévias
+
+- A aba **Descobrir** ganhou animação de carregamento: spinner na aba e no título, cartões-fantasma pulsando enquanto o índice do skills.sh responde e aviso ao atualizar a lista.
+- A divisão entre o sumário e o conteúdo renderizado na prévia Markdown ficou com traço mais forte e fundo sólido, separando os dois lados com clareza nos temas claro e escuro.
 
 ### Instaladores
 

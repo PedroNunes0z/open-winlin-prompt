@@ -40,11 +40,11 @@ O aplicativo é só para **desktop (Windows e Linux)**.
 - **Barra de formatação** — negrito, itálico, títulos (H1–H3), código (inline e em bloco), link, lista e citação nos arquivos Markdown, com atalhos; o botão acende no formato em que o cursor está e clicar de novo desfaz;
 - **Projetos e arquivos** — árvore por projeto, abas de trabalho, renomear, excluir e buscar;
 - **Anexos** — texto, imagem, PDF, áudio e vídeo (até 50 MB), além de DOCX, XLSX, EPUB e ZIP numa prévia legível; arraste, solte ou cole arquivos, com miniatura na barra lateral, e referencie por `@`;
-- **Busca e atalhos** — localizar e substituir (`Ctrl+F` / `Ctrl+H`) com contagem de ocorrências e diferença entre maiúsculas, e ir para uma linha (`Ctrl+G`);
+- **Busca e atalhos** — localizar e substituir (`Ctrl+F` / `Ctrl+H`, o painel já abre com a linha de substituição, a ocorrência atual em amarelo forte e as demais em amarelo claro) com contagem de ocorrências e diferença entre maiúsculas, ir para uma linha (`Ctrl+G`), formatar o documento (`Alt+Shift+F`, Markdown/JSON/XML/YAML) e duplicar/mover linhas (`Alt+Shift+↑↓` / `Alt+↑↓`);
 - **Biblioteca** — APIs (com provedor, URL, chave local e modelos), IDEs e sites, com escolha rápida do tipo no `+` da seção; os links abrem no navegador do sistema;
 - **Quadro de tarefas** — post-its arrastáveis entre *A fazer*, *Em andamento* e *Concluído*;
 - **Notas e lembretes** — folhas pautadas com cor de papel e data/hora de lembrete;
-- **Sugestões de palavras** — o editor aprende as palavras mais usadas em `word-frequency.json` e completa o que você está digitando; `Tab` aceita, `Esc` fecha;
+- **Sugestões de palavras** — o editor aprende as palavras mais usadas em `word-frequency.json` e completa o que você está digitando; `↑`/`↓` navegam entre as sugestões (palavras e referências `@`), `Tab` aceita, `Esc` fecha;
 - **Arquivos por projeto** — no desktop, cada projeto ganha uma pasta em `projects/` com os arquivos de texto, notas em Markdown, `projeto.json` e versões anteriores em `historico/`;
 - **IA local opcional** — sugestões de continuação (`Ctrl+Espaço`), além de *Reduzir*, *Aumentar* e *Gramática* sobre o texto selecionado, com a barra aparecendo junto da seleção;
 - **Skills do `.agents`** — gerencia as skills de `~/.agents/skills`: adiciona por `.md`, pasta ou `.zip`, abre o `SKILL.md`, mostra a pasta e remove; e descobre novas no índice do skills.sh (em alta, busca, ver o prompt e instalar pelo `npx skills`, com aviso e instalação do Node.js quando falta);
@@ -103,6 +103,10 @@ O build produz `.msi`/`.exe` (NSIS) no Windows e `.deb`/`.AppImage` no Linux. Os
 | `Ctrl+F` / `Ctrl+H` | Localizar / localizar e substituir |
 | `Ctrl+Shift+F` | Buscar (e substituir) em todos os arquivos do projeto |
 | `Ctrl+G` | Ir para uma linha |
+| `Alt+Shift+F` | Formatar o documento (Markdown, JSON, XML e YAML) |
+| `Alt+Shift+↑` / `Alt+Shift+↓` | Duplicar a linha atual (ou o texto selecionado) para cima/baixo |
+| `Alt+↑` / `Alt+↓` | Mover a linha atual (ou o texto selecionado) para cima/baixo |
+| `↑` / `↓` com sugestão aberta | Navegar entre as sugestões de palavra e de `@referência` |
 | `Ctrl+S` | Salvar o workspace agora |
 | `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` | Desfazer / refazer a edição |
 | `Ctrl+B` / `Ctrl+I` | Negrito / itálico (Markdown) |

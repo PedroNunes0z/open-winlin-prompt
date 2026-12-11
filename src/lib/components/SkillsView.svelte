@@ -6,6 +6,7 @@
     Eye,
     FolderOpen,
     Globe,
+    Loader2,
     Plus,
     RefreshCw,
     Search,
@@ -162,6 +163,9 @@
       onclick={() => (tab = 'discover')}
     >
       <Globe size={12} strokeWidth={1.8} /> Descobrir
+      {#if skills.loadingRemote}
+        <span class="spin-icon spin-icon--inline" aria-hidden="true"><Loader2 size={12} strokeWidth={2} /></span>
+      {/if}
     </button>
   </div>
 
@@ -257,7 +261,10 @@
           <p class="error">{skills.error}</p>
         {/if}
         {#if skills.busy}
-          <p class="hint">{skills.busy}</p>
+          <p class="loading-inline" role="status">
+            <span class="spin-icon" aria-hidden="true"><Loader2 size={13} strokeWidth={2} /></span>
+            <span>{skills.busy}</span>
+          </p>
         {/if}
 
         {#if trending.length && !skills.results.length}
@@ -302,8 +309,27 @@
               bind:value={filter}
             />
           </div>
+          {#if skills.loadingRemote && allRemote.length}
+            <p class="loading-inline" role="status">
+              <span class="spin-icon" aria-hidden="true"><Loader2 size={13} strokeWidth={2} /></span>
+              <span>Atualizando a lista…</span>
+            </p>
+          {/if}
           {#if skills.loadingRemote && !allRemote.length}
-            <p class="hint">Consultando o índice do skills.sh…</p>
+            <div class="discover-loading" role="status" aria-live="polite">
+              <p class="loading-head">
+                <span class="spin-icon" aria-hidden="true"><Loader2 size={15} strokeWidth={2} /></span>
+                <span>Carregando skills do índice…</span>
+              </p>
+              <ul class="skeleton-list" aria-hidden="true">
+                {#each [0, 1, 2, 3, 4] as row (row)}
+                  <li class="skeleton-row">
+                    <span class="skeleton-bar skeleton-bar--name"></span>
+                    <span class="skeleton-bar skeleton-bar--source"></span>
+                  </li>
+                {/each}
+              </ul>
+            </div>
           {:else if !filteredRemote.length}
             <p class="hint">{allRemote.length ? 'Nada com esse filtro.' : 'Nenhuma skill carregada ainda.'}</p>
           {:else}
@@ -786,6 +812,102 @@
     justify-content: space-between;
     gap: 8px;
     margin-top: 10px;
+  }
+
+  /* Carregamento do índice: spinner girando e cartões-fantasma pulsando. */
+  .spin-icon {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    color: var(--accent);
+    animation: discover-spin 0.9s linear infinite;
+  }
+
+  .spin-icon--inline {
+    margin-left: 2px;
+  }
+
+  @keyframes discover-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .loading-inline {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    font-size: 11.5px;
+    color: var(--muted-foreground);
+  }
+
+  .discover-loading {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 4px 0 2px;
+  }
+
+  .loading-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--muted-foreground);
+  }
+
+  .skeleton-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .skeleton-row {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+  }
+
+  .skeleton-bar {
+    height: 10px;
+    border-radius: 5px;
+    background: var(--muted);
+    animation: skeleton-pulse 1.2s ease-in-out infinite;
+  }
+
+  .skeleton-bar--name {
+    width: 38%;
+  }
+
+  .skeleton-bar--source {
+    width: 22%;
+    animation-delay: 150ms;
+  }
+
+  @keyframes skeleton-pulse {
+    0%,
+    100% {
+      opacity: 0.45;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .spin-icon,
+    .skeleton-bar {
+      animation: none;
+    }
   }
 
   .preview {
