@@ -378,8 +378,8 @@
       {#if kind === 'md'}
         <div class="markdown-layout" data-outline={showOutline && outlineOpen}>
           {#if showOutline && outlineOpen}
-            <nav class="outline" aria-label="Sumário do documento">
-              <p class="outline-label">Sumário</p>
+            <nav class="toc" aria-label="Sumário do documento">
+              <p class="toc-label">Sumário</p>
               <ul>
                 {#each headings as heading (heading.id)}
                   <li data-level={Math.min(heading.level, 4)}>
@@ -574,7 +574,7 @@
     overflow: hidden;
   }
 
-  .outline {
+  .toc {
     flex: none;
     width: 160px;
     overflow-y: auto;
@@ -582,12 +582,14 @@
     /* A mesma hairline das outras divisões do app (cabeçalhos, calha do
        editor, divisória editor/prévia): um traço mais forte aqui destacava
        a coluna como uma moldura fora do padrão. O fundo sólido do sumário
-       já separa os dois lados. */
+       já separa os dois lados. A classe se chama `toc`: o nome anterior
+       colidia com uma utility do Tailwind de contorno de 1px e gerava uma
+       linha clara na cor do texto ao redor da coluna. */
     border-right: 1px solid var(--border);
     background: var(--surface-2);
   }
 
-  .outline-label {
+  .toc-label {
     margin: 0 0 6px 5px;
     font-family: var(--font-mono);
     font-size: 9px;
@@ -596,7 +598,7 @@
     color: var(--muted-foreground);
   }
 
-  .outline ul {
+  .toc ul {
     list-style: none;
     margin: 0;
     padding: 0;
@@ -605,7 +607,7 @@
     gap: 1px;
   }
 
-  .outline button {
+  .toc button {
     display: block;
     width: 100%;
     padding: 3px 6px;
@@ -619,18 +621,18 @@
     white-space: nowrap;
   }
 
-  .outline button:hover {
+  .toc button:hover {
     background: var(--accent-soft);
     color: var(--accent);
   }
 
-  .outline li[data-level='2'] button {
+  .toc li[data-level='2'] button {
     padding-left: 14px;
     font-size: 10.5px;
   }
 
-  .outline li[data-level='3'] button,
-  .outline li[data-level='4'] button {
+  .toc li[data-level='3'] button,
+  .toc li[data-level='4'] button {
     padding-left: 24px;
     font-size: 10px;
     opacity: 0.85;
@@ -671,7 +673,7 @@
 
   /* A prévia ocupa metade da janela por padrão; o sumário só sai em telas bem estreitas. */
   @container (max-width: 460px) {
-    .outline {
+    .toc {
       display: none;
     }
   }

@@ -1,10 +1,10 @@
-**Correção da divisão do sumário**
+**A linha clara ao lado do sumário, removida**
 
-Versão de manutenção com um único ajuste visual na prévia Markdown.
+Versão de manutenção com a correção definitiva da divisão entre o sumário e o conteúdo renderizado na prévia Markdown.
 
 ### Prévia
 
-- A borda do lado direito do sumário estava com um traço mais forte que o das outras divisões da janela, destacando a coluna como uma moldura fora do padrão. Ela voltou à mesma linha fina usada nos cabeçalhos, na calha do editor e na divisória entre editor e prévia; o fundo do sumário continua sólido, separando os dois lados sem a linha marcada.
+- Havia uma linha clara e contínua no lado direito do sumário — principalmente visível no tema escuro — que não era a borda da coluna: o nome da classe do sumário colidia com uma utility do Tailwind de contorno, que desenhava um contorno de 1px sólido na cor do texto ao redor da coluna. A classe foi renomeada e a linha sumiu; resta apenas a borda fina padrão separando o fundo do sumário do conteúdo, igual às demais divisões da janela.
 
 ### Instaladores
 

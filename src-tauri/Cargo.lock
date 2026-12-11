@@ -2519,7 +2519,7 @@ dependencies = [
 
 [[package]]
 name = "open-winlin-prompt"
-version = "2.5.1"
+version = "2.5.2"
 dependencies = [
  "base64 0.22.1",
  "reqwest 0.12.28",
